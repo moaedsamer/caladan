@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import LinearOperator, eigs, splu
+from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs, splu
 
 from .coupling import Coupling
 from .geometry import _integer, _positive
@@ -89,6 +89,26 @@ class FiniteMode:
         return bool(self.roughness < 0.3 and self.dropped_detuning < limit)
 
 
+def _search(operator, count, tol, start):
+    """Find the count largest eigenvalues, with a larger basis if they cluster."""
+    size = operator.shape[0]
+    # Why: Few restarts suffice for separate modes. A cluster needs hundreds with a
+    # Why: small basis, and a large one resolves it in a few.
+    for basis, restarts in ((60 + 2 * count, 6), (200 + 2 * count, None)):
+        try:
+            return eigs(
+                operator,
+                k=count,
+                tol=tol,
+                ncv=min(size, basis),
+                maxiter=restarts,
+                v0=start,
+            )
+        except ArpackNoConvergence:
+            if restarts is None:
+                raise
+
+
 def _largest(inverse, count):
     """Return the count largest eigenvalues, including every degenerate copy."""
     size = inverse.shape[0]
@@ -96,14 +116,7 @@ def _largest(inverse, count):
     starts = np.random.default_rng(0)
     if count == 1:
         return eigs(inverse, k=1, tol=1e-11, v0=starts.normal(size=size))
-    # Why: Transverse modes cluster, and a small basis separates them slowly.
-    roots, vectors = eigs(
-        inverse,
-        k=count,
-        tol=1e-11,
-        ncv=min(size, 60 + 2 * count),
-        v0=starts.normal(size=size),
-    )
+    roots, vectors = _search(inverse, count, 1e-11, starts.normal(size=size))
     basis = np.linalg.qr(vectors)[0]
 
     def deflate(v):
@@ -118,14 +131,10 @@ def _largest(inverse, count):
             lambda v: deflate(inverse.matvec(deflate(v))),
             dtype=complex,
         )
-        estimate = eigs(
-            rest, k=1, tol=1e-3, ncv=min(size, 60), v0=starts.normal(size=size)
-        )[0][0]
+        estimate = _search(rest, 1, 1e-3, starts.normal(size=size))[0][0]
         if abs(estimate) < 0.99 * limit:
             break
-        root, v = eigs(
-            rest, k=1, tol=1e-11, ncv=min(size, 60), v0=starts.normal(size=size)
-        )
+        root, v = _search(rest, 1, 1e-11, starts.normal(size=size))
         if abs(root[0]) <= limit * (1 + 1e-9):
             break
         basis = np.linalg.qr(np.column_stack([basis, v]))[0]
