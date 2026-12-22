@@ -16,6 +16,7 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from benchmarks.cwt3d import run as cwt3d
 from benchmarks.fan_2002 import run as fan
 from benchmarks.liang_2011 import offset, tracking
 from benchmarks.liang_2011 import run as liang_2011
@@ -31,6 +32,7 @@ from benchmarks.wenzel_2025 import thresholds as wenzel_thresholds
 HERE = Path(__file__).parent
 EXTERNAL = {
     "cerjan_2019": "Meep",
+    "cwt3d": "cwt3d",
     "fan_2002": "Meep",
     "liu_2012": "S4 and Meep",
     "rcwa": "grcwa",
@@ -246,6 +248,16 @@ def records() -> list[Record]:
                 "surface_ratio": (2e-4, 0),
             },
             {"edge_ratio": lambda row: 1, "surface_ratio": lambda row: 1},
+        ),
+        Record(
+            "cwt3d/results.csv",
+            lambda: printed(cwt3d.main),
+            ("hole", "green", "quantity"),
+            {"caladan_real": (2e-3, 0), "caladan_imag": (2e-3, 0)},
+            {
+                "caladan_real": lambda row: row["cwt3d_real"],
+                "caladan_imag": lambda row: row["cwt3d_imag"],
+            },
         ),
         Record(
             "rcwa/surface.csv",

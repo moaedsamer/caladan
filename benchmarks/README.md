@@ -7,6 +7,7 @@ Each directory compares Caladan with published results. It holds the scripts, re
 | [liang_2011](liang_2011) | Infinite periodic PCSELs | None |
 | [liang_2012](liang_2012) | Finite square cavities and beams | None |
 | [wenzel_2025](wenzel_2025) | Coupling matrices, thresholds, linewidth and single-mode limit of two devices | None |
+| [cwt3d](cwt3d) | The same model in an independent solver | cwt3d |
 | [size_scaling](size_scaling) | Losses of cavities up to 16000 periods wide | None |
 | [rcwa](rcwa) | Radiation of a PCSEL with an air surface | grcwa |
 | [fan_2002](fan_2002) | Guided resonances of a slab in air | Meep |
@@ -28,4 +29,4 @@ Each benchmark also runs as a module from the repository root after installing C
 python -m benchmarks.fan_2002.run --output out
 ```
 
-Meep, S4, grcwa and matplotlib are optional. Without them, the scripts reuse the recorded results and skip the plots.
+Meep, S4, grcwa, cwt3d and matplotlib are optional. Without them, the scripts reuse the recorded results and skip the plots.
