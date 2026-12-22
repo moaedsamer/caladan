@@ -1,10 +1,11 @@
-# Wenzel et al. (2025): coupling matrices and thresholds
+# Wenzel et al. (2025): coupling matrices, thresholds and linewidth
 
 Caladan against [IEEE JQE 61(1), 2025](https://arxiv.org/pdf/2402.11246), which prints a full layer table and the 4 × 4 coupling matrices of two devices, with triangular air holes and InGaP features in GaAs. `layers.csv` holds Table I and `matrices.csv` Table IV.
 
 ```sh
 python -m benchmarks.wenzel_2025.run
 python -m benchmarks.wenzel_2025.thresholds
+python -m benchmarks.wenzel_2025.linewidth
 ```
 
 ## Coupling
@@ -48,3 +49,17 @@ Table III, for a side of 500 µm. The last column of each device takes the print
 - **Free-carrier loss:** the paper's values lack the factor n_a/n_eff of its Eq. 70. With it they would be 0.69 and 0.70 /cm.
 - **Coupling matrix:** the printed matrix does not reduce the error, because it is rounded to 1 /cm. Half of that on the diagonal moves the loss by 1 /cm.
 - **The InGaP margin of the paper most likely belongs to a mode that its grid does not resolve.** On 20 × 20 cells, as in the paper, the next mode has a margin of 1.56 /cm at 1.45 nm. Its field changes sign from cell to cell (roughness 1.0), which the smooth intensity of Fig. 6 hides. The paper assigns this mode to band B, but Caladan's smooth band B mode has 3.3 /cm at 1.31 nm. The unresolved modes form a series without a gap, so Caladan's 1.96 /cm also depends on the limits in `FiniteMode.resolved`.
+
+## Linewidth
+
+`figures8-10.csv` holds the curves of Figs. 8 to 10 from the vector graphics, and `linewidth.csv` Caladan's values. Largest difference from 150 to 800 µm:
+
+| | Air | InGaP | Air at 500 µm, paper | Caladan | InGaP at 500 µm, paper | Caladan |
+|---|---:|---:|---:|---:|---:|---:|
+| Linewidth × power (kHz W) | 3.9% | 3.9% | 1.42 | 1.44 | 1.94 | 2.02 |
+| Emission into the mode (10¹¹ s⁻¹) | 1.2% | 0.9% | 2.30 | 2.31 | 2.34 | 2.36 |
+| Inversion factor | 0.4% | 0.3% | 1.311 | 1.306 | 1.093 | 1.091 |
+| Petermann factor | 0.2% | 0.1% | 1.013 | 1.014 | 1.029 | 1.029 |
+| Effective Henry factor | 0.7% | 0.6% | 1.241 | 1.243 | 1.404 | 1.412 |
+
+The linewidth is too large by the higher surface loss, emission and Henry factor together. The carriers are uniform, as in the paper.

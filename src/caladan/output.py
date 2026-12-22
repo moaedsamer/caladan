@@ -1,5 +1,6 @@
-"""Output power against current for one mode and uniform carriers."""
+"""Output power and linewidth of one mode with uniform carriers."""
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -8,7 +9,7 @@ from scipy.optimize import brentq
 
 from .carriers import GainMedium
 from .finite import FiniteMode
-from .geometry import Structure
+from .geometry import Structure, _positive
 from .lasing import solve_threshold_gain
 from .mode import BraggReference
 
@@ -126,4 +127,64 @@ def solve_light_current(
         absorbed,
         float(e * limit / injection_efficiency),
         float(injection_efficiency * photon / e * mode.surface_loss / gain),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Linewidth:
+    """Intrinsic linewidth of a mode at threshold and what it is made of.
+
+    petermann is FiniteMode.petermann and henry the effective linewidth enhancement
+    factor. inversion is the ratio of spontaneous emission to
+    gain, and emission the photons that go into the mode per second. power_product is
+    the linewidth (Hz) times the power through both surfaces (W).
+    """
+
+    petermann: float
+    henry: float
+    inversion: float
+    emission: float
+    power_product: float
+
+
+def solve_linewidth(
+    structure: Structure,
+    reference: BraggReference,
+    mode: FiniteMode,
+    medium: GainMedium,
+    group_index: float,
+) -> Linewidth:
+    """Find the linewidth from spontaneous emission, for uniform carriers.
+
+    group_index is that of the guided mode. It includes the dispersion of the
+    materials, which the structure does not know. Divide power_product by the output
+    power for the linewidth. Spatial hole burning, noise of the current and changes
+    of temperature are left out.
+    """
+    _positive(group_index, "group_index")
+    confinement, density = _threshold(structure, reference, mode, medium)
+    # Reference: Wenzel et al., IEEE JQE 61(1), 2025, Eqs. 54-66 and 106.
+    intensity = np.sum(abs(mode.fields) ** 2, axis=0)
+    adjoint = mode._adjoint_product
+    # Why: Uniform carriers leave only the weight of the depletion by the mode.
+    weight = np.sum(intensity * adjoint) / np.sum(adjoint)
+    wavelength = math.tau / mode.coupling.wavenumber
+    step = 1e-4 * density
+    low, high = (medium.index_change(density + s, wavelength) for s in (-step, step))
+    response = weight * (high - low)
+    henry = response.real / response.imag
+    velocity = c / group_index
+    gain = medium.gain(density)
+    emission = velocity * confinement * medium.spontaneous(density)
+    photon = hbar * c * mode.coupling.wavenumber
+    product = (
+        photon * velocity * mode.petermann * emission * (1 + henry**2) / (4 * math.pi)
+    )
+    # Why: The efficiency times the modal gain is the loss through the surfaces.
+    return Linewidth(
+        mode.petermann,
+        float(henry),
+        float(medium.spontaneous(density) / gain),
+        float(emission),
+        float(product * mode.surface_loss),
     )

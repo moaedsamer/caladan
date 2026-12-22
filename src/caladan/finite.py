@@ -130,6 +130,29 @@ class FiniteMode:
         return float(-2 * work / np.vdot(fields, fields).real)
 
     @property
+    def petermann(self) -> float:
+        """Excess factor of the spontaneous emission into this mode, at least 1.
+
+        It is 1 in a closed cavity without loss and grows with the overlap of the
+        mode with other modes. Two modes with the same value have no unique factor.
+        """
+        # Reference: Wenzel et al., IEEE JQE 61(1), 2025, Eqs. 57 and 106.
+        norm = np.vdot(self.fields, self.fields).real
+        return float((norm / abs(np.sum(self._adjoint_product))) ** 2)
+
+    @property
+    def _adjoint_product(self) -> np.ndarray:
+        """Product of the adjoint mode with this one in each cell."""
+        coupling = self.coupling.total
+        mirrored = coupling.T[np.ix_([1, 0, 3, 2], [1, 0, 3, 2])]
+        if abs(mirrored - coupling).max() > 1e-6 * abs(coupling).max():
+            raise ValueError("the coupling matrix must be reciprocal")
+        # Why: In a reciprocal cavity the adjoint is the mode with every wave turned
+        # Why: around.
+        rx, sx, ry, sy = self.fields
+        return 2 * (rx * sx + ry * sy)
+
+    @property
     def surface_fraction(self) -> float:
         """Share of the lost power that leaves through both surfaces together.
 

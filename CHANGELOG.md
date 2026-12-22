@@ -40,8 +40,9 @@
 - `solve_finite` and `solve_lasing` accept a complex `reflectivity` for the cavity edges, one for all or one per side.
 - `solve_finite` and `solve_lasing` accept a pair of sides and of section counts for rectangular cavities. `FiniteMode` has `sides`, `scale` and `detuning`.
 - `GainMedium` relates carrier density to gain, index change, free-carrier absorption and recombination. See `examples/carriers.py`.
-- `benchmarks/wenzel_2025` compares the guided mode, both coupling matrices, threshold gain, current and efficiency with Wenzel et al. (2025).
+- `benchmarks/wenzel_2025` compares the guided mode, both coupling matrices, threshold gain, current, efficiency and linewidth with Wenzel et al. (2025).
 - `solve_light_current` gives output power against current for one mode with uniform carriers. See `examples/light_current.py`.
+- `solve_linewidth` gives the intrinsic linewidth of a mode with its effective Henry factor, and `FiniteMode.petermann` the Petermann factor.
 
 ### Changed
 

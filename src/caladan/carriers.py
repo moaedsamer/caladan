@@ -48,7 +48,7 @@ class GainMedium:
         if not math.isfinite(self.henry):
             raise ValueError("henry must be finite")
 
-    # Reference: Wenzel et al., IEEE JQE 61(1), 2025, Eqs. 66, 68, 70 and 72.
+    # Reference: Wenzel et al., IEEE JQE 61(1), 2025, Eqs. 65, 66, 68, 70 and 72.
     def gain(self, density):
         """Power gain of the layer in inverse metres, without free-carrier loss."""
         ratio = np.maximum(_density(density), self.gain_clamp)
@@ -82,6 +82,15 @@ class GainMedium:
         scale = self.henry * self.differential_gain / k
         real = -scale * np.sqrt(ratio * self.transparency_density)
         return real - 0.5j * (self.gain(density) - self.absorption(density)) / k
+
+    def spontaneous(self, density):
+        """Spontaneous emission into a guided wave per length, in inverse metres.
+
+        It approaches the gain at high density.
+        """
+        ratio = _density(density) / self.transparency_density
+        scale = self.differential_gain * self.transparency_density
+        return scale * np.log1p(ratio**2) / 2
 
     def recombination(self, density):
         """Carriers lost without stimulated emission, in m⁻³ s⁻¹."""
