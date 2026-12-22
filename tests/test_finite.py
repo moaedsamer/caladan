@@ -154,6 +154,36 @@ class FiniteTests(unittest.TestCase):
             cal.solve_finite(terms, 1, sections=3, target=0)
 
 
+class LossSplitTests(unittest.TestCase):
+    def test_losses_sum_to_the_total(self):
+        for shape in ("CC", "ET"):
+            guide = structure(shape)
+            terms = cal.solve_coupling(guide)
+            for band in cal.solve_periodic(terms, cal.solve_bragg(guide))[:2]:
+                for length in (70e-6, 500e-6):
+                    target = length * (band.detuning - 1j * band.amplitude_loss)
+                    (mode,) = cal.solve_finite(
+                        terms, length, sections=14, target=target
+                    )
+                    self.assertGreater(mode.edge_loss, 0)
+                    self.assertGreater(mode.surface_loss, 0)
+                    total = mode.edge_loss + mode.surface_loss
+                    self.assertAlmostEqual(total / mode.power_loss, 1, delta=1e-9)
+                    self.assertAlmostEqual(
+                        mode.surface_fraction, mode.surface_loss / total
+                    )
+
+    def test_cavity_without_radiation_loses_only_through_edges(self):
+        matrix = 1e4 * np.array(
+            [[0, 2, 0, 0], [2, 0, 0, 0], [0, 0, 0, 2], [0, 0, 2, 0]]
+        )
+        terms = cal.Coupling(matrix, np.zeros((4, 4)))
+        (mode,) = cal.solve_finite(terms, 1e-4, sections=20, target=-2.5 - 0.5j)
+        self.assertEqual(mode.surface_loss, 0)
+        self.assertEqual(mode.surface_fraction, 0)
+        self.assertAlmostEqual(mode.edge_loss / mode.power_loss, 1, delta=1e-9)
+
+
 class ReproducibleFieldTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

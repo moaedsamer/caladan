@@ -40,6 +40,32 @@ class FiniteMode:
         """Power attenuation 2α in inverse metres, including edge loss."""
         return 2 * self.amplitude_loss
 
+    @property
+    def edge_loss(self) -> float:
+        """Power lost through the four cavity edges, in inverse metres."""
+        rx, sx, ry, sy = self.faces
+        leaving = (rx[:, -1], sx[:, 0], ry[-1], sy[0])
+        # Reference: Liang 2012 Eqs. 28-29, on the faces and cells of the grid.
+        power = sum(np.vdot(face, face).real for face in leaving)
+        cell = self.length / self.fields.shape[-1]
+        return float(power / np.vdot(self.fields, self.fields).real / cell)
+
+    @property
+    def surface_loss(self) -> float:
+        """Power radiated vertically, up and down together, in inverse metres.
+
+        edge_loss and surface_loss are computed independently of the eigenvalue
+        and sum to power_loss.
+        """
+        fields = self.fields.reshape(4, -1)
+        work = np.vdot(fields, self.coupling.radiation @ fields).imag
+        return float(-2 * work / np.vdot(fields, fields).real)
+
+    @property
+    def surface_fraction(self) -> float:
+        """Share of the lost power that leaves through both surfaces together."""
+        return self.surface_loss / (self.edge_loss + self.surface_loss)
+
     def _steps(self) -> tuple[float, float]:
         """Return Σ|Δf|² / Σ|f|² between neighboring cells along y and x."""
         power = np.sum(abs(self.fields) ** 2)

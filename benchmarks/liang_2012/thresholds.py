@@ -12,18 +12,6 @@ from benchmarks.liang_2012.device import structure
 TABLE = {"CC": (0.23, 0.52, 2.18, 2.18), "ET": (0.43, 0.57, 2.08, 2.01)}
 
 
-def losses(mode, terms, length):
-    """Integrate outgoing faces and radiative work independently (Eqs. 28-29)."""
-    rx, sx, ry, sy = mode.faces
-    edges = (rx[:, -1], sx[:, 0], ry[-1], sy[0])
-    n = mode.fields.shape[1]
-    fields = mode.fields.reshape(4, -1)
-    energy = np.vdot(fields, fields).real
-    lateral = n * sum(np.vdot(e, e).real for e in edges) / (2 * energy)
-    radiation = -length * np.vdot(fields, terms.radiation @ fields).imag / energy
-    return lateral, radiation
-
-
 def overlap(fields, basis):
     return np.linalg.norm(basis.conj().T @ fields.ravel()) / np.linalg.norm(fields)
 
@@ -90,7 +78,9 @@ def main():
         bands = cal.solve_periodic(terms, cal.solve_bragg(guide))
         for n in (14, 28, 56):
             for size, label, mode, score in track(terms, bands, n):
-                lateral, radiation = losses(mode, terms, size * 1e-6)
+                # Why: Table 2 and Fig. 5 give amplitude losses times L.
+                lateral = mode.edge_loss * mode.length / 2
+                radiation = mode.surface_loss * mode.length / 2
                 alpha = -mode.value.imag
                 error = (
                     f"{alpha - TABLE[shape]['ABCD'.index(label)]:.9f}"

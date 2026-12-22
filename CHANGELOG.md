@@ -25,6 +25,7 @@
 - `solve_te_modes` returns every bound TE mode. `BraggReference.guided` lists their effective indices, and `solve_bragg` and `solve_coupling` warn when there is more than one.
 - `Ellipse` and `Polygon` holes, with any rotation. `examples/traced_hole.py` turns the image of a rounded hole into a polygon.
 - `PeriodicMode.parity` gives the symmetry of a mode, and `track_modes` follows each physical mode through a sweep when the labels A to D change places.
+- `FiniteMode` splits its power loss into `edge_loss` and `surface_loss`, and gives the `surface_fraction`.
 
 ### Changed
 
