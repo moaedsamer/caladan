@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import cmath
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import KW_ONLY, dataclass
 from itertools import combinations
 from operator import index
@@ -309,7 +309,7 @@ class Polygon:
     outline with N vertices approaches a smooth hole with an error of order 1/N^2.
     """
 
-    vertices: tuple[Vector, ...]
+    vertices: Sequence[Vector]
     material: Material
     center: Vector = (0.0, 0.0)
 
@@ -501,7 +501,7 @@ class Layer:
     material: Material
     thickness: float
     _: KW_ONLY
-    pattern: Hole | tuple[Hole, ...] | None = None
+    pattern: Hole | Sequence[Hole] | None = None
     active: bool = False
 
     def __post_init__(self) -> None:
@@ -526,7 +526,9 @@ class Layer:
         """The holes of the pattern, empty for a uniform layer."""
         if self.pattern is None:
             return ()
-        return self.pattern if isinstance(self.pattern, tuple) else (self.pattern,)
+        return (
+            (self.pattern,) if isinstance(self.pattern, Hole) else tuple(self.pattern)
+        )
 
 
 @dataclass(frozen=True, slots=True, init=False)
