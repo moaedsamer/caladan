@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 from scipy.constants import c
-from scipy.integrate import quad
+from scipy.integrate import quad, trapezoid
 
 import caladan as cal
 from benchmarks.liang_2012.device import structure
@@ -178,6 +178,8 @@ class TransformTests(unittest.TestCase):
             np.testing.assert_allclose(
                 beam.intensity, expected / expected.max(), atol=1e-12
             )
+            # Why: This mode has no loss, so it has no scale for its power.
+            self.assertTrue(math.isnan(beam.peak))
             tx, ty = np.meshgrid(np.tan(theta), np.tan(theta))
             along = tx * beam.x + ty * beam.y + beam.z
             np.testing.assert_allclose(along, 0, atol=1e-12)
@@ -353,6 +355,52 @@ class LiangBeamTests(unittest.TestCase):
         ):
             for width in np.degrees(beam.divergence()):
                 self.assertAlmostEqual(width, 0.119, delta=1e-3)
+
+    def test_beam_carries_the_upward_surface_loss(self):
+        for shape in ("CC", "ET"):
+            mode = self.modes[shape, 28]
+            limit = cal.solve_far_field(mode).resolution
+            captured = []
+            for reach in (8, 16, 32):
+                theta = np.arcsin(np.arange(-4 * reach, 4 * reach + 1) * limit / 4)
+                beam = cal.solve_far_field(mode, theta, theta)
+                captured.append(beam.power_fraction() / (mode.surface_fraction / 2))
+            with self.subTest(shape=shape):
+                self.assertTrue(np.all(np.diff(captured) > 0))
+                # Why: Side lobes of a hard aperture leave a tail of one over reach.
+                self.assertAlmostEqual(2 * captured[2] - captured[1], 1, delta=2e-3)
+                self.assertGreater(captured[0], 0.96)
+
+    def test_power_needs_resolved_angles(self):
+        mode = self.modes["ET", 28]
+        limit = cal.solve_far_field(mode).resolution
+        # Why: Steps of 1.8 diffraction limits doubled the power of a 1 mm cavity.
+        fine = np.arange(-32, 33) * limit / 4
+        for bad, message in (
+            (np.arange(-8, 9) * limit, "too coarse"),
+            (fine[::-1], "increasing"),
+            ([0.0], "increasing"),
+            (np.sort(np.append(fine, 1e-18)), "distinct"),
+        ):
+            for angles in ((bad, fine), (fine, bad)):
+                with self.assertRaisesRegex(ValueError, message):
+                    cal.solve_far_field(mode, *angles).power_fraction()
+
+    def test_modes_add_incoherently(self):
+        modes = self.modes["CC", 28], self.modes["ET", 28]
+        theta = np.radians(np.linspace(-2, 2, 101))
+        beams = [cal.solve_far_field(mode, theta, theta) for mode in modes]
+        powers = (0.3, 0.7)
+        total = sum(b.radiant_intensity(p) for b, p in zip(beams, powers, strict=True))
+        self.assertEqual(total.shape, (101, 101))
+        emitted = trapezoid(trapezoid(total, theta), theta)
+        expected = sum(
+            p * b.power_fraction() for b, p in zip(beams, powers, strict=True)
+        )
+        # Why: The window is narrow enough to take d(theta_x) d(theta_y) as solid angle.
+        self.assertAlmostEqual(emitted / expected, 1, delta=2e-3)
+        with self.assertRaisesRegex(ValueError, "power"):
+            beams[0].radiant_intensity(-1)
 
     def test_mode_carries_the_coupling_that_produced_it(self):
         circular, triangular = (self.modes[shape, 28] for shape in ("CC", "ET"))

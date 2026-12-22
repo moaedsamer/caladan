@@ -27,6 +27,7 @@
 - `PeriodicMode.parity` gives the symmetry of a mode, and `track_modes` follows each physical mode through a sweep when the labels A to D change places.
 - `FiniteMode` splits its power loss into `edge_loss` and `surface_loss`, and gives the `surface_fraction`.
 - `solve_lasing` finds the resolved modes with the lowest loss, the margin between them and the grid error, without a target.
+- `FarField.radiant_intensity(power)` gives the beam in power per steradian and `FarField.power_fraction()` the share of the lost power it carries, so beams of different modes can be compared and added.
 
 ### Changed
 

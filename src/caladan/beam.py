@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.integrate import trapezoid
 
 from .finite import FiniteMode
 from .geometry import _positive
@@ -17,7 +18,9 @@ class FarField:
     along (tan theta_x, tan theta_y, 1). The components use [theta_y, theta_x]
     indexing. They share one real scale that makes the largest total intensity on
     the sampled grid equal to one. resolution is the diffraction limit
-    wavelength / length of the cavity.
+    wavelength / length of the cavity. peak is the power per steradian where the
+    intensity is one, as a fraction of all the power the mode loses through its
+    edges and both surfaces. It is nan for a mode without loss.
     """
 
     theta_x: np.ndarray
@@ -26,11 +29,57 @@ class FarField:
     y: np.ndarray
     z: np.ndarray
     resolution: float
+    peak: float
 
     @property
     def intensity(self) -> np.ndarray:
         """Total intensity |x|^2 + |y|^2 + |z|^2."""
         return abs(self.x) ** 2 + abs(self.y) ** 2 + abs(self.z) ** 2
+
+    def radiant_intensity(self, power: float = 1) -> np.ndarray:
+        """Upward power per steradian of a mode that loses power in total.
+
+        The result has the unit of power per steradian. Modes at different
+        frequencies do not interfere, so add their results on the same angles.
+        Reflection and refraction at the surface are not included.
+        """
+        if not (math.isfinite(power) and power >= 0):
+            raise ValueError("power must be finite and nonnegative")
+        return power * self.peak * self.intensity
+
+    def power_fraction(self) -> float:
+        """Share of the mode's lost power that goes up through the angle window.
+
+        It approaches half of the surface fraction as the window grows. The side
+        lobes of the square aperture leave a tail that falls as one over the
+        width of the window. The automatic angles miss up to 3% for modes A to C of
+        the Liang 2012 cavities, and more if the beam is wider. The limit does not
+        hold for cavities only a few wavelengths wide.
+
+        The angles must be increasing, with steps of at most a quarter of resolution.
+        """
+        self._check_steps()
+        tx, ty = np.tan(self.theta_x), np.tan(self.theta_y)[:, None]
+        solid = (1 + tx**2) * (1 + ty**2) / (1 + tx**2 + ty**2) ** 1.5
+        rows = trapezoid(self.radiant_intensity() * solid, self.theta_x)
+        return float(trapezoid(rows, self.theta_y))
+
+    def _check_steps(self) -> None:
+        """Raise if the angle steps cannot resolve the diffraction limit."""
+        for angles in (self.theta_x, self.theta_y):
+            steps = np.diff(angles)
+            # Why: Interpolation breaks down between almost equal angles.
+            if not steps.size or np.min(steps) < 1e-6 * self.resolution:
+                raise ValueError("angles must be distinct and increasing")
+            # Why: At a quarter, the widths of the Liang 2012 beams are within 2% of
+            # Why: a dense grid. At a half the error reaches 14%, and at one 59%.
+            if np.max(np.diff(np.sin(angles))) > 0.2501 * self.resolution:
+                # Why: The margin of 1% keeps the rounded step below the limit.
+                raise ValueError(
+                    "angle steps are too coarse for this cavity; use at most "
+                    f"{math.degrees(self.resolution / 4.04):.3g} degrees or omit the "
+                    "angles in solve_far_field"
+                )
 
     def divergence(self) -> tuple[float, float]:
         """Full widths in radians of the cuts theta_y = 0 and theta_x = 0.
@@ -41,16 +90,7 @@ class FarField:
         zero, extend past the crossings and have steps of at most a quarter of
         resolution.
         """
-        for angles in (self.theta_x, self.theta_y):
-            # Why: At a quarter, the widths of the Liang 2012 beams are within 2% of
-            # Why: a dense grid. At a half the error reaches 14%, and at one 59%.
-            if np.max(np.diff(np.sin(angles)), initial=0) > 0.2501 * self.resolution:
-                # Why: The margin of 1% keeps the rounded step below the limit.
-                raise ValueError(
-                    "angle steps are too coarse for this cavity; use at most "
-                    f"{math.degrees(self.resolution / 4.04):.3g} degrees or omit the "
-                    "angles in solve_far_field"
-                )
+        self._check_steps()
         total = self.intensity
         widths = []
         for angles, other, rows in (
@@ -58,8 +98,8 @@ class FarField:
             (self.theta_y, self.theta_x, total.T),
         ):
             zero = np.argmin(abs(other))
-            if abs(other[zero]) > 1e-12 or np.any(np.diff(angles) <= 0):
-                raise ValueError("angles must be increasing and contain zero")
+            if abs(other[zero]) > 1e-12:
+                raise ValueError("angles must contain zero")
             values = rows[zero] - 0.5
             above = np.flatnonzero(values >= 0)
             if not above.size:
@@ -142,4 +182,9 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
     peak = math.sqrt(np.max(np.sum(abs(fields) ** 2, axis=0)))
     if not math.isfinite(peak) or peak == 0:
         raise ValueError("mode emits no finite field at the sampled angles")
-    return FarField(theta_x, theta_y, *(fields / peak), resolution)
+    # Why: The film emits equally up and down, so half of the surface loss goes up.
+    # Why: Parseval's theorem shares it out over k^2 / 4 pi^2 times the solid angle.
+    emitted = np.sum(abs(near) ** 2) * (length / n) ** 2
+    density = (peak * coefficients.wavenumber / math.tau) ** 2 / emitted
+    share = mode.surface_loss / 2 / mode.power_loss if mode.power_loss else math.nan
+    return FarField(theta_x, theta_y, *(fields / peak), resolution, density * share)
