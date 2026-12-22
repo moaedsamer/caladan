@@ -20,7 +20,8 @@ class Coupling:
     """Complex matrices in inverse metres ordered Rx, Sx, Ry, Sy.
 
     waves maps those amplitudes to the emitted Ex, Ey at the upper face of the
-    patterned film. wavenumber is the emitted vacuum wavenumber in rad/m.
+    patterned film. wavenumber is the emitted vacuum wavenumber and beta the
+    Bragg wavenumber 2π/a, both in rad/m.
     """
 
     direct: np.ndarray
@@ -28,6 +29,7 @@ class Coupling:
     orders: dict[tuple[int, int], np.ndarray] = field(default_factory=dict)
     waves: np.ndarray | None = None
     wavenumber: float | None = None
+    beta: float | None = None
 
     @property
     def higher(self) -> np.ndarray:
@@ -149,4 +151,4 @@ def solve_coupling(
         incoming = [coefficient(m - x, n - y) for x, y in basic]
         outgoing = [coefficient(x - m, y - n) for x, y in basic]
         orders[m, n] = scale / radius2 * response * np.outer(outgoing, incoming)
-    return Coupling(direct, radiation, orders, waves, k)
+    return Coupling(direct, radiation, orders, waves, k, beta)

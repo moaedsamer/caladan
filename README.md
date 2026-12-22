@@ -63,6 +63,7 @@ More scripts are in [`examples/`](examples). Each function's docstring gives its
 - Fields vary as exp(−iωt), so a positive imaginary index means loss.
 - Coupled waves are ordered Rx, Sx, Ry, Sy.
 - Finite-cavity eigenvalues are (δ − iα)L, where α is an amplitude loss. Gain is normally quoted for power, so compare it with `mode.power_loss`, which is 2α.
+- `solve_finite` also finds modes that vary too fast for the model, and they can have the lowest loss. Check `mode.resolved` before choosing a lasing mode.
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
 - Results can be pickled. Those that hold arrays compare by identity. Compare their arrays with NumPy.
 

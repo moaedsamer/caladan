@@ -1,4 +1,5 @@
 import io
+import math
 import os
 import subprocess
 import sys
@@ -233,3 +234,82 @@ class ReproducibleFieldTests(unittest.TestCase):
             np.sum(abs(second.fields[2:]) ** 2, axis=0).T,
             atol=1e-10,
         )
+
+
+class ResolutionTests(unittest.TestCase):
+    def solve(self, target, sections, matrix=None):
+        guide = structure("ET")
+        terms = cal.solve_coupling(guide)
+        if matrix is not None:
+            total = terms.direct + terms.radiation + terms.higher
+            terms = cal.Coupling(total * matrix, np.zeros((4, 4)))
+        (mode,) = cal.solve_finite(terms, 150e-6, sections=sections, target=target)
+        return mode
+
+    def test_roughness_separates_band_edges_from_cell_to_cell_modes(self):
+        # Reference: Issue 40 lists these eigenvalues at 28 sections.
+        for value, low, high in (
+            (-8.672 - 0.310j, 0, 0.01),
+            (1.159 - 0.237j, 0, 0.01),
+            (-2.926 - 0.192j, 1.9, 2),
+        ):
+            mode = self.solve(value, 28)
+            self.assertAlmostEqual(mode.value, value, delta=2e-3)
+            self.assertGreaterEqual(mode.roughness, low)
+            self.assertLessEqual(mode.roughness, high)
+            self.assertIs(mode.resolved, high < 1)
+
+    def test_refining_the_grid_does_not_admit_unresolved_modes(self):
+        # Why: This mode beats B and looks smooth on a fine grid, but drops more
+        # Why: detuning than its loss.
+        mode = self.solve(-2.6855 - 0.2346j, 112)
+        self.assertLess(mode.roughness, 0.1)
+        self.assertLess(-mode.value.imag, 0.236)
+        self.assertGreater(mode.dropped_detuning, mode.amplitude_loss)
+        self.assertFalse(mode.resolved)
+
+    def test_band_edges_are_resolved_at_every_size(self):
+        for shape in ("CC", "ET"):
+            guide = structure(shape)
+            terms = cal.solve_coupling(guide)
+            for band in cal.solve_periodic(terms, cal.solve_bragg(guide))[:2]:
+                for length in (70e-6, 500e-6, 2e-3):
+                    target = length * (band.detuning - 1j * band.amplitude_loss)
+                    (mode,) = cal.solve_finite(
+                        terms, length, sections=14, target=target
+                    )
+                    self.assertTrue(mode.resolved)
+                    ratio = mode.dropped_detuning / mode.amplitude_loss
+                    self.assertLess(ratio, 0.07)
+
+    def test_roughness_of_a_plane_wave(self):
+        n = 400
+        for step in (0.1, 1.0, math.pi):
+            wave = np.exp(1j * step * np.arange(n))
+            for fields in (
+                np.broadcast_to(wave, (4, n, n)),
+                np.broadcast_to(wave[:, None], (4, n, n)),
+            ):
+                zero = np.zeros((4, 4))
+                terms = cal.Coupling(zero, zero, beta=1e3)
+                mode = cal.FiniteMode(0j, (), fields, 0.0, 1.0, terms)
+                self.assertAlmostEqual(
+                    mode.roughness, 1 - math.cos(step), delta=2.1 / n
+                )
+                # Why: The grid estimates q by the chord 2 sin(q h / 2) / h.
+                chord = 2 * math.sin(step / 2) * n
+                self.assertAlmostEqual(
+                    mode.dropped_detuning / (chord**2 / 2e3), 1, delta=1.1 / n
+                )
+
+    def test_rough_modes_approach_a_one_dimensional_cavity(self):
+        # Why: A fast transverse variation averages out the coupling between pairs.
+        pairs = np.kron(np.eye(2), np.ones((2, 2)))
+        errors = []
+        for n in (14, 28, 56):
+            rough = self.solve(-2.93 - 0.19j, n)
+            line = self.solve(-2.93 - 0.19j, n, pairs)
+            errors.append(abs(rough.value - line.value))
+        self.assertLess(errors[1], errors[0] / 3)
+        self.assertLess(errors[2], errors[1] / 3)
+        self.assertLess(errors[2], 1e-3)

@@ -40,6 +40,54 @@ class FiniteMode:
         """Power attenuation 2α in inverse metres, including edge loss."""
         return 2 * self.amplitude_loss
 
+    def _steps(self) -> tuple[float, float]:
+        """Return Σ|Δf|² / Σ|f|² between neighboring cells along y and x."""
+        power = np.sum(abs(self.fields) ** 2)
+        y, x = (np.diff(self.fields, axis=axis) for axis in (1, 2))
+        return np.sum(abs(y) ** 2) / power, np.sum(abs(x) ** 2) / power
+
+    @property
+    def roughness(self) -> float:
+        """Variation of the envelope between neighboring cells, from 0 to 2.
+
+        This is Σ|Δf|² / 2Σ|f|² along x or y, whichever is larger. A plane wave
+        with N cells per period gives 1 − cos(2π/N): 0.29 for eight cells and 2
+        when the sign alternates.
+        """
+        return float(max(self._steps()) / 2)
+
+    @property
+    def dropped_detuning(self) -> float:
+        """Size of the detuning q²/2β that the four-wave equations leave out (m⁻¹).
+
+        q² is the mean squared in-plane wavevector of the envelope and β = 2π/a.
+        The equations hold only first derivatives, so they need this to be small
+        against the loss that separates one mode from the next.
+        """
+        if self.coupling.beta is None:
+            raise ValueError("mode.coupling lacks beta; use solve_coupling")
+        cell = self.length / self.fields.shape[-1]
+        return float(sum(self._steps()) / cell**2 / (2 * self.coupling.beta))
+
+    @property
+    def resolved(self) -> bool:
+        """Whether both the grid and the envelope equations describe the mode.
+
+        The equations let Ry and Sy take any profile along x, and Rx and Sx any
+        profile along y. A fast profile averages out its coupling to the other
+        pair, so an endless series of modes approaches those of a 1D cavity.
+        Some have the lowest loss of all, on any grid. Refining the grid only
+        adds more of them.
+
+        A mode is resolved if roughness is below 0.3, about eight cells per
+        period, and dropped_detuning is below a quarter of the amplitude loss.
+        The band-edge modes A and B of the Liang 2012 devices stay under 7% from
+        70 µm to 2 mm. The quarter is a judgment, because other modes fill the
+        range up to the cell-to-cell ones without a gap.
+        """
+        limit = 0.25 * self.amplitude_loss
+        return bool(self.roughness < 0.3 and self.dropped_detuning < limit)
+
 
 def _largest(inverse, count):
     """Return the count largest eigenvalues, including every degenerate copy."""
