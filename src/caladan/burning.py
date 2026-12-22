@@ -1,6 +1,7 @@
 """Spatial hole burning: one lasing mode in balance with the carrier map."""
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 from scipy.constants import c, e, hbar
@@ -152,7 +153,8 @@ def _balance(cavity: _Cavity, scale: float, mode: FiniteMode, light: float):
     iterations and the last change of shape.
     """
     shape = cavity.shape(mode)
-    shapes, changes = [], []
+    shapes: list[np.ndarray] = []
+    changes: list[np.ndarray] = []
     for iteration in range(1, 61):
         # Why: In a reciprocal cavity the adjoint mode has all waves reversed, so this
         # Why: gives the first-order change of the eigenvalue for any carrier map.
@@ -185,7 +187,7 @@ def _balance(cavity: _Cavity, scale: float, mode: FiniteMode, light: float):
             reflectivity=cavity.reflectivity,
             **cavity.maps(carriers),
         )
-        mode = max(candidates, key=lambda m, old=mode: _overlap(m, old))
+        mode = max(candidates, key=partial(_overlap, second=mode))
         change = cavity.shape(mode) - shape
         size = float(np.linalg.norm(change) / np.linalg.norm(shape))
         if size < TOLERANCE and (not light or abs(mode.power_loss) < 1e-3):

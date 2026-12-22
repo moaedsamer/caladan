@@ -180,7 +180,7 @@ def solve_coupling(
     """
     order = _integer(order, "quadrature order", 1)
     extrapolate = cutoff is None
-    cutoff = 20 if extrapolate else _integer(cutoff, "cutoff", 0)
+    cutoff = 20 if cutoff is None else _integer(cutoff, "cutoff", 0)
     films = [i for i, layer in enumerate(structure.layers) if layer.holes]
     if not films:
         raise ValueError("coupling requires a patterned layer")
@@ -219,7 +219,7 @@ def solve_coupling(
     if reflections:
         outward = vertical.q[[-1, 0]].real
     else:
-        outward = (k * math.sqrt(average[0]),) * 2
+        outward = np.full(2, k * math.sqrt(average[0]))
     # Reference: Liang 2012 thesis Eqs. 3.20a-3.20b, outgoing Green function.
     waves, lower_waves = np.zeros((2, 2, 4), complex)
     for amplitudes, emitted in ((above, waves), (below, lower_waves)):

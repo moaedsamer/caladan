@@ -124,7 +124,7 @@ class _Stack:
         z = np.asarray(z, dtype=float)
         if not 0 <= source <= self.edges[-1]:
             raise ValueError("source must lie inside the stack")
-        s = min(np.searchsorted(self.edges, source, "right"), len(self.edges) - 1)
+        s = min(int(np.searchsorted(self.edges, source, "right")), len(self.edges) - 1)
         above, below = source - self.edges[s - 1], self.edges[s] - source
         q = self.q[s]
         # Why: Every exponent below decays or oscillates, so thick films stay finite.

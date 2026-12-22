@@ -1,5 +1,7 @@
 """Run the public examples and README quick start as users do."""
 
+import importlib.metadata
+import importlib.resources
 import importlib.util
 import os
 import re
@@ -30,6 +32,13 @@ def run_python(source, *args, cwd=ROOT, check=True, timeout=120):
 
 
 class ExampleTests(unittest.TestCase):
+    def test_installed_metadata(self):
+        import caladan
+
+        self.assertEqual(caladan.__version__, importlib.metadata.version("caladan"))
+        marker = importlib.resources.files("caladan") / "py.typed"
+        self.assertTrue(marker.is_file())
+
     def test_readme_quick_start(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         code = readme.split("```python", 1)[1].split("```", 1)[0]

@@ -150,7 +150,7 @@ class FiniteMode:
         """Product of the adjoint mode with this one in each cell."""
         coupling = self.coupling.total
         mirrored = coupling.T[np.ix_([1, 0, 3, 2], [1, 0, 3, 2])]
-        if abs(mirrored - coupling).max() > 1e-6 * abs(coupling).max():
+        if np.max(abs(mirrored - coupling)) > 1e-6 * np.max(abs(coupling)):
             raise ValueError("the coupling matrix must be reciprocal")
         # Why: In a reciprocal cavity the adjoint is the mode with every wave turned
         # Why: around.

@@ -281,10 +281,13 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
         turn = np.sum(field[..., :-1].conj() * field[..., 1:], axis=(0, 1)).imag
         slope = (centers[1:] - 0.5 - mean) @ turn / profile.sum()
         covariance.append(float(slope) / math.tau)
+    ex, ey, ez = fields / peak
     return FarField(
         theta_x,
         theta_y,
-        *(fields / peak),
+        ex,
+        ey,
+        ez,
         resolution,
         density * share,
         (spread[0], spread[1]),

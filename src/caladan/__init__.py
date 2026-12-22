@@ -1,5 +1,7 @@
 """Periodic optical structures for PCSEL modeling."""
 
+from importlib.metadata import version as _version
+
 from .beam import FarField, solve_far_field
 from .burning import (
     ModeLimit,
@@ -34,7 +36,10 @@ from .output import LightCurrent, Linewidth, solve_light_current, solve_linewidt
 from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
 
+__version__ = _version("caladan")
+
 __all__ = [
+    "__version__",
     "BraggReference",
     "CarrierMap",
     "Circle",

@@ -30,6 +30,8 @@ source .venv/bin/activate
 python -m pip install .
 ```
 
+Caladan is in beta. Before 1.0, solver arguments, result fields and numerical defaults may change. Record `caladan.__version__` and the Git commit for an unreleased checkout. See the [changelog](CHANGELOG.md) for changes.
+
 ## Example
 
 Find the lasing mode of a 70 µm cavity with triangular air holes and its threshold power loss.
@@ -86,6 +88,10 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 
 Caladan is suited to low-contrast semiconductor PCSELs. Against RCWA for a typical laser, band-edge frequencies agree within 0.3%. The loss of strongly radiating modes is up to 40% too high for air holes and within 5% for holes with an index of 2.5 to 3. **The surface loss of weakly radiating modes can be wrong by more than ten times,** and that of a slab in air by a factor of two, so check these with a full-wave solver. See the [validity range](benchmarks/rcwa/README.md#validity-range).
+
+## Citation
+
+Cite Ali Muhsin Alfridawi, *Caladan: Coupled-wave modeling of photonic crystal surface-emitting lasers*, with the version or commit you used. GitHub can export BibTeX from [CITATION.cff](CITATION.cff).
 
 ## Contributing
 

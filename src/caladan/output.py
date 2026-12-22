@@ -175,6 +175,7 @@ def solve_linewidth(
     adjoint = mode._adjoint_product
     # Why: Uniform carriers leave only the weight of the depletion by the mode.
     weight = np.sum(intensity * adjoint) / np.sum(adjoint)
+    assert mode.coupling.wavenumber is not None
     wavelength = math.tau / mode.coupling.wavenumber
     step = 1e-4 * density
     low, high = (medium.index_change(density + s, wavelength) for s in (-step, step))

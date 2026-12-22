@@ -389,13 +389,14 @@ def _self_intersects(p: np.ndarray) -> bool:
     crossing = (_cross(edge[i], p[j] - p[i]) * _cross(edge[i], ends[j] - p[i]) < 0) & (
         _cross(edge[j], p[i] - p[j]) * _cross(edge[j], ends[i] - p[j]) < 0
     )
-    touching = np.minimum.reduce(
+    touching = np.min(
         [
             distance(p[j], i),
             distance(ends[j], i),
             distance(p[i], j),
             distance(ends[i], j),
-        ]
+        ],
+        axis=0,
     )
     return bool(np.any(crossing | (touching <= 1e-9 * size)))
 
@@ -409,6 +410,9 @@ class _Triangle:
     def __post_init__(self) -> None:
         _positive(self.side, "side")
         _check_inclusion(self)
+
+    def _shape(self) -> Vector:
+        raise NotImplementedError
 
     def _overlaps(self, u: Vector, v: Vector) -> bool:
         width, offset = self._shape()
@@ -462,14 +466,15 @@ def _unit_circle() -> np.ndarray:
 
 def _collide(a: Hole, b: Hole, u: Vector, v: Vector) -> bool:
     """Tell whether a overlaps b or a periodic copy of b."""
-    round_holes = isinstance(a, Circle) and isinstance(b, Circle)
     p, q = a.outline(), b.outline()
     # Why: The vertices of a polygon can lie far from its center.
     middles = p.mean(axis=0), q.mean(axis=0)
     offset = tuple(middles[1] - middles[0])
-    if round_holes:
+    if isinstance(a, Circle) and isinstance(b, Circle):
+        round_holes = True
         reach = a.radius + b.radius
     else:
+        round_holes = False
         reach = sum(
             np.max(np.hypot(*(outline - middle).T))
             for outline, middle in zip((p, q), middles, strict=True)

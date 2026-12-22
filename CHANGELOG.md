@@ -6,6 +6,7 @@
 
 - Reproduce the Cerjan et al. Fig. 1(c) radiative Q map with an optional Meep benchmark.
 - License Caladan under MIT.
+- Report the installed version in `caladan.__version__`, ship inline types and provide citation metadata.
 - Compute polarization-resolved far fields and divergence of finite-cavity modes. `solve_coupling` also returns the emitted wave amplitudes.
 - Reproduce Liu and Fan Figs. 7–8 transmission peaks with an optional S4 benchmark.
 - Compare Γ-point resonance splitting with Fan and Joannopoulos Fig. 4 and Meep in a runnable benchmark.

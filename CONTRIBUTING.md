@@ -45,3 +45,10 @@ Open a pull request targeting `main`. Include enough information for a reviewer 
 Prefer names and tests over narration, change history, and workaround notes. Keep public API docstrings. Reserve `# Why: ...` for non-obvious constraints and `# Reference: ...` for sources of formulas or reference values. Use specific Ruff suppressions only when necessary.
 
 The project lint command also checks that reducing a sheared square basis leaves at most half a lattice step of projection onto the shortest vector. Ruff alone cannot verify this numerical property.
+
+## Release a version
+
+1. For the first release, enable [Zenodo archiving](https://zenodo.org/account/settings/github/) for `oakb1ack/caladan`. Configure [TestPyPI](https://test.pypi.org/manage/account/publishing/) and [PyPI](https://pypi.org/manage/account/publishing/) pending publishers for project `caladan`, owner `oakb1ack`, repository `caladan`, workflow `release.yml` and environments `testpypi` and `pypi` respectively. Restrict both GitHub environments to release tags and require approval for `pypi`.
+2. In a release PR, match the version in `pyproject.toml` and `CITATION.cff`, add the release date to the citation and move the changelog entries under `## 0.1.0 - YYYY-MM-DD` below an empty Unreleased heading. Update the installation instructions for PyPI. Replace the example version and date with the actual ones.
+3. After merge and successful CI, tag that commit with the matching version, e.g. `v0.1.0`, and push the tag. Run `gh workflow run release.yml --ref v0.1.0`. The workflow builds once, uploads to TestPyPI and checks the installed wheel against the build hash and README example. Review the result before approving PyPI. The same checks run after publication. If a verification job fails, rerun the failed jobs only.
+4. Publish the GitHub release from the same tag to trigger Zenodo. Verify the archive and link the version DOI in the release notes.
