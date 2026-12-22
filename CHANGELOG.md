@@ -4,6 +4,7 @@
 
 ### Added
 
+- Compare low-contrast cavity designs by wavelength, power loss, mode margin and beam width in `examples/design.py`.
 - Reproduce the Cerjan et al. Fig. 1(c) radiative Q map with an optional Meep benchmark.
 - License Caladan under MIT.
 - Compute polarization-resolved far fields and divergence of finite-cavity modes. `solve_coupling` also returns the emitted wave amplitudes.
