@@ -11,21 +11,24 @@ from .geometry import _positive
 
 @dataclass(frozen=True, slots=True, eq=False)
 class FarField:
-    """Complex Ex and Ey on a grid of deflection angles in radians.
+    """Complex Ex, Ey and Ez on a grid of deflection angles in radians.
 
-    x and y use [theta_y, theta_x] indexing. They share one real scale that
-    makes the largest total intensity on the sampled grid equal to one.
+    The angles are those of the ray in the xz and yz planes, so its direction is
+    along (tan theta_x, tan theta_y, 1). The components use [theta_y, theta_x]
+    indexing. They share one real scale that makes the largest total intensity on
+    the sampled grid equal to one.
     """
 
     theta_x: np.ndarray
     theta_y: np.ndarray
     x: np.ndarray
     y: np.ndarray
+    z: np.ndarray
 
     @property
     def intensity(self) -> np.ndarray:
-        """Total intensity |x|^2 + |y|^2."""
-        return abs(self.x) ** 2 + abs(self.y) ** 2
+        """Total intensity |x|^2 + |y|^2 + |z|^2."""
+        return abs(self.x) ** 2 + abs(self.y) ** 2 + abs(self.z) ** 2
 
     def divergence(self) -> tuple[float, float]:
         """Full widths in radians of the cuts theta_y = 0 and theta_x = 0.
@@ -67,9 +70,8 @@ def _angles(values, name):
     return angles
 
 
-def _transform(angles, wavenumber, step, n):
-    """Exact integral of exp(-i q x) over each cell, q = wavenumber tan(angle)."""
-    q = wavenumber * np.tan(angles)
+def _transform(q, step, n):
+    """Exact integral of exp(-i q x) over each cell."""
     centers = (np.arange(n) + 0.5) * step
     return (
         step
@@ -83,8 +85,9 @@ def solve_far_field(mode: FiniteMode, theta_x, theta_y) -> FarField:
 
     The emitted wave amplitudes come from the coupling stored on the mode.
 
-    The angles are measured from the surface normal in the xz and yz planes.
-    The emitted field is constant over each cell of the finite solution.
+    The angles are measured from the surface normal in the xz and yz planes, and
+    the formula holds up to grazing angles. The emitted field is constant over
+    each cell of the finite solution. Reflection at the surface is ignored.
     """
     coefficients, length = mode.coupling, mode.length
     _positive(length, "mode length")
@@ -94,13 +97,18 @@ def solve_far_field(mode: FiniteMode, theta_x, theta_y) -> FarField:
         raise ValueError("mode.coupling lacks emitted waves; use solve_coupling")
     n = mode.fields.shape[-1]
     near = np.tensordot(coefficients.waves, mode.fields, axes=1)
-    ax = _transform(theta_x, coefficients.wavenumber, length / n, n)
-    ay = _transform(theta_y, coefficients.wavenumber, length / n, n)
-    # Reference: Liang 2012 thesis Eq. 4.24, conjugated to exp(-i omega t).
-    obliquity = np.cos(theta_x) + np.cos(theta_y)[:, None] - 1
-    fields = obliquity * (ay @ near @ ax.T)
+    tx, ty = np.tan(theta_x), np.tan(theta_y)
+    fields = np.empty((3, len(ty), len(tx)), complex)
+    for i, slope in enumerate(ty):
+        cosine = 1 / np.sqrt(1 + tx**2 + slope**2)
+        q = coefficients.wavenumber * cosine
+        ax = _transform(q * tx, length / n, n)
+        ay = _transform(q * slope, length / n, n)
+        # Reference: Jackson, Classical Electrodynamics, Eq. 10.109. At small angles
+        # Reference: this is Eq. 4.24 of the Liang 2012 thesis for exp(-i omega t).
+        fields[:2, i] = cosine * np.sum((ay @ near) * ax, axis=2)
+        fields[2, i] = -(tx * fields[0, i] + slope * fields[1, i])
     peak = math.sqrt(np.max(np.sum(abs(fields) ** 2, axis=0)))
     if not math.isfinite(peak) or peak == 0:
         raise ValueError("mode emits no finite field at the sampled angles")
-    x, y = fields / peak
-    return FarField(theta_x, theta_y, x, y)
+    return FarField(theta_x, theta_y, *(fields / peak))

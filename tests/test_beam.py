@@ -123,14 +123,15 @@ class TransformTests(unittest.TestCase):
         # Reference: Liang 2012 Eq. 24 (thesis Eq. 4.24) with exp(-i omega t).
         for i, ty in enumerate(theta_y):
             for j, tx in enumerate(theta_x):
+                cosine = 1 / math.hypot(1, math.tan(tx), math.tan(ty))
                 phase = np.outer(
-                    weight * np.exp(-1j * k * math.tan(ty) * points),
-                    weight * np.exp(-1j * k * math.tan(tx) * points),
+                    weight * np.exp(-1j * k * cosine * math.tan(ty) * points),
+                    weight * np.exp(-1j * k * cosine * math.tan(tx) * points),
                 )
-                expected[:, i, j] = (math.cos(tx) + math.cos(ty) - 1) * np.sum(
-                    near * phase, axis=(1, 2)
-                )
-        expected /= math.sqrt(np.max(np.sum(abs(expected) ** 2, axis=0)))
+                expected[:, i, j] = cosine * np.sum(near * phase, axis=(1, 2))
+        along = expected[0] * np.tan(theta_x) + expected[1] * np.tan(theta_y)[:, None]
+        total = np.sum(abs(expected) ** 2, axis=0) + abs(along) ** 2
+        expected /= math.sqrt(total.max())
         np.testing.assert_allclose(beam.x, expected[0], atol=1e-10)
         np.testing.assert_allclose(beam.y, expected[1], atol=1e-10)
         self.assertEqual(beam.intensity.shape, (2, 3))
@@ -146,10 +147,52 @@ class TransformTests(unittest.TestCase):
         beam = cal.solve_far_field(
             uniform_mode(synthetic(waves, k), fields, length), theta, theta
         )
-        # Reference: sinc^2 half maximum at k tan(theta) L / 2 = 1.39155738.
-        expected = 2 * math.atan(2 * 1.39155737825151 / (k * length))
+        # Reference: sinc^2 half maximum at k sin(theta) L / 2 = 1.39155738.
+        expected = 2 * math.asin(2 * 1.39155737825151 / (k * length))
         for width in beam.divergence():
             self.assertAlmostEqual(width / expected, 1, delta=2e-4)
+
+    def test_large_angles(self):
+        k = 6e6
+        length = 4 * math.tau / k
+        theta = np.radians([-30, 0, 20, 40])
+        fields = np.zeros((4, 4, 4))
+        fields[0] = 1
+        nodes, weights = np.polynomial.legendre.leggauss(80)
+        points, weights = (nodes + 1) * length / 2, weights * length / 2
+        for polarization in ([1, 0], [0, 1], [0.6, 0.8j]):
+            waves = np.zeros((2, 4), complex)
+            waves[:, 0] = polarization
+            mode = uniform_mode(synthetic(waves, k), fields, length)
+            beam = cal.solve_far_field(mode, theta, theta)
+            expected = np.empty((4, 4))
+            for i, ty in enumerate(theta):
+                for j, tx in enumerate(theta):
+                    s = np.array([math.tan(tx), math.tan(ty), 1])
+                    s /= np.linalg.norm(s)
+                    area = np.sum(weights * np.exp(-1j * k * s[0] * points))
+                    area *= np.sum(weights * np.exp(-1j * k * s[1] * points))
+                    # Reference: Jackson, Classical Electrodynamics, Eq. 10.109.
+                    field = np.cross(s, np.cross([0, 0, 1], [*polarization, 0]))
+                    expected[i, j] = np.linalg.norm(area * field) ** 2
+            np.testing.assert_allclose(
+                beam.intensity, expected / expected.max(), atol=1e-12
+            )
+            tx, ty = np.meshgrid(np.tan(theta), np.tan(theta))
+            along = tx * beam.x + ty * beam.y + beam.z
+            np.testing.assert_allclose(along, 0, atol=1e-12)
+
+    def test_first_null_of_a_uniform_aperture(self):
+        k = 6e6
+        length = 2 * math.tau / k
+        fields = np.zeros((4, 4, 4))
+        fields[0] = 1
+        mode = uniform_mode(synthetic([[0] * 4, [1, 0, 0, 0]], k), fields, length)
+        # Reference: Fraunhofer null at sin(theta) = lambda / L, here 30 degrees.
+        beam = cal.solve_far_field(mode, [0, math.pi / 6], [0])
+        self.assertLess(beam.intensity[0, 1], 1e-30)
+        beam = cal.solve_far_field(mode, [0], [0, math.pi / 6])
+        self.assertLess(beam.intensity[1, 0], 1e-30)
 
     def test_invalid_inputs(self):
         ones = np.ones((4, 2, 2))
