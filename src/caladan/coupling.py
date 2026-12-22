@@ -13,7 +13,7 @@ from .geometry import Structure, _integer
 from .mode import solve_bragg
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class Coupling:
     """Complex matrices in inverse metres ordered Rx, Sx, Ry, Sy.
 

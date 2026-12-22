@@ -10,7 +10,7 @@ from .finite import FiniteMode
 from .geometry import _positive
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class FarField:
     """Complex Ex and Ey on a grid of deflection angles in radians.
 

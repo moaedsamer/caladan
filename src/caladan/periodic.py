@@ -10,7 +10,7 @@ from .geometry import _positive
 from .mode import BraggReference
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class PeriodicMode:
     """Unit-norm right eigenvector, angular frequency (rad/s) and rates (m⁻¹)."""
 

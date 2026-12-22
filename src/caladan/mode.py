@@ -3,7 +3,7 @@
 import math
 from bisect import bisect_right
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from scipy.constants import c
 from scipy.integrate import quad
@@ -11,14 +11,6 @@ from scipy.linalg import eigh_tridiagonal
 from scipy.optimize import brentq
 
 from .geometry import Structure, _positive
-
-
-@dataclass(frozen=True, slots=True)
-class TEMode:
-    """Propagation constant (rad/m) and unit-power field at height z (m)."""
-
-    beta: float
-    field: Callable[[float], float]
 
 
 def _basis(q: float, x: float) -> tuple[float, float]:
@@ -29,6 +21,46 @@ def _basis(q: float, x: float) -> tuple[float, float]:
     if q > 0:
         return math.sin(h * x) / h, math.cos(h * x)
     return math.sinh(h * x) / h, math.cosh(h * x)
+
+
+@dataclass(frozen=True, slots=True)
+class _Profile:
+    """Field against height z in metres, stored as samples at segment edges.
+
+    curvatures holds eps - (beta/k)^2 of each segment. The decay rates are those
+    of the claddings, in inverse metres.
+    """
+
+    k: float
+    nodes: tuple[float, ...]
+    curvatures: tuple[float, ...]
+    amplitudes: tuple[float, ...]
+    lower_decay: float
+    upper_decay: float
+
+    def __call__(self, z: float) -> float:
+        if math.isnan(z):
+            raise ValueError("z cannot be NaN")
+        k, nodes, amplitudes = self.k, self.nodes, self.amplitudes
+        if z < 0:
+            return amplitudes[0] * math.exp(self.lower_decay * z)
+        if z >= nodes[-1]:
+            return amplitudes[-1] * math.exp(-self.upper_decay * (z - nodes[-1]))
+        i = bisect_right(nodes, z) - 1
+        q = self.curvatures[i]
+        left = _basis(q, k * (nodes[i + 1] - z))[0]
+        right = _basis(q, k * (z - nodes[i]))[0]
+        return (amplitudes[i] * left + amplitudes[i + 1] * right) / _basis(
+            q, k * (nodes[i + 1] - nodes[i])
+        )[0]
+
+
+@dataclass(frozen=True, slots=True)
+class TEMode:
+    """Propagation constant (rad/m) and unit-power field at height z (m)."""
+
+    beta: float
+    field: Callable[[float], float]
 
 
 def solve_te(structure: Structure, wavelength: float) -> TEMode:
@@ -155,26 +187,19 @@ def _match(structure: Structure, wavenumber: Callable[[float], float]) -> _Match
 
 def _normalize(match: _Match) -> tuple[TEMode, tuple[float, ...]]:
     """Return the unit-power mode and the power fraction of each medium."""
-    s, k, nodes, amplitudes = match.s, match.k, match.nodes, match.amplitudes
+    s, k, nodes = match.s, match.k, match.nodes
     bottom_decay = k * math.sqrt(s - match.lower)
     top_decay = k * math.sqrt(s - match.upper)
+    profile = _Profile(
+        k,
+        tuple(nodes),
+        tuple(e - s for e in match.eps),
+        tuple(match.amplitudes),
+        bottom_decay,
+        top_decay,
+    )
 
-    def profile(z: float) -> float:
-        if math.isnan(z):
-            raise ValueError("z cannot be NaN")
-        if z < 0:
-            return amplitudes[0] * math.exp(bottom_decay * z)
-        if z >= nodes[-1]:
-            return amplitudes[-1] * math.exp(-top_decay * (z - nodes[-1]))
-        i = bisect_right(nodes, z) - 1
-        q = match.eps[i] - s
-        left = _basis(q, k * (nodes[i + 1] - z))[0]
-        right = _basis(q, k * (z - nodes[i]))[0]
-        return (amplitudes[i] * left + amplitudes[i + 1] * right) / _basis(
-            q, k * (nodes[i + 1] - nodes[i])
-        )[0]
-
-    powers = [amplitudes[0] ** 2 / (2 * bottom_decay)]
+    powers = [profile.amplitudes[0] ** 2 / (2 * bottom_decay)]
     for start, stop in zip(match.ends[:-1], match.ends[1:], strict=True):
         powers.append(
             sum(
@@ -188,8 +213,8 @@ def _normalize(match: _Match) -> tuple[TEMode, tuple[float, ...]]:
                 for i in range(start, stop)
             )
         )
-    powers.append(amplitudes[-1] ** 2 / (2 * top_decay))
+    powers.append(profile.amplitudes[-1] ** 2 / (2 * top_decay))
     power = sum(powers)
     norm = math.sqrt(power)
-    mode = TEMode(k * math.sqrt(s), lambda z: profile(z) / norm)
-    return mode, tuple(p / power for p in powers)
+    unit = replace(profile, amplitudes=tuple(v / norm for v in profile.amplitudes))
+    return TEMode(k * math.sqrt(s), unit), tuple(p / power for p in powers)

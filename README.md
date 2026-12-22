@@ -64,6 +64,7 @@ More scripts are in [`examples/`](examples). Each function's docstring gives its
 - Coupled waves are ordered Rx, Sx, Ry, Sy.
 - Finite-cavity eigenvalues are (δ − iα)L, where α is an amplitude loss. Gain is normally quoted for power, so compare it with `mode.power_loss`, which is 2α.
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
+- Results can be pickled. Those that hold arrays compare by identity. Compare their arrays with NumPy.
 
 ## Validation
 

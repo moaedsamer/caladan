@@ -10,7 +10,7 @@ from .coupling import Coupling
 from .geometry import _integer, _positive
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class FiniteMode:
     """Dimensionless (δ − iα)L, face arrays, cell averages and relative residual.
 
