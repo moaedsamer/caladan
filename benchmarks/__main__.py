@@ -20,7 +20,7 @@ from benchmarks.cwt3d import run as cwt3d
 from benchmarks.fan_2002 import run as fan
 from benchmarks.liang_2011 import offset, tracking
 from benchmarks.liang_2011 import run as liang_2011
-from benchmarks.liang_2012 import beam, refinement, spectrum, thresholds
+from benchmarks.liang_2012 import beam, beam_figure, refinement, spectrum, thresholds
 from benchmarks.liu_2012 import run as liu
 from benchmarks.meep_2d import compare as meep_2d
 from benchmarks.rcwa import band_edges, surface
@@ -230,6 +230,24 @@ def records() -> list[Record]:
                 "width_y_deg": (1e-4, 0),
                 "on_axis": (1e-3, 0),
                 "y_fraction": (1e-3, 0),
+            },
+        ),
+        Record(
+            "liang_2012/beam_figure.csv",
+            lambda: written(beam_figure.write),
+            ("shape", "component", "axis"),
+            dict.fromkeys(
+                ("center", "width_deg", "peak", "radius_deg", "lobe"), (0.002, 0)
+            ),
+            {
+                name: lambda row, column=column: row[column]
+                for name, column in (
+                    ("center", "center_figure"),
+                    ("width_deg", "width_figure_deg"),
+                    ("peak", "peak_figure"),
+                    ("radius_deg", "radius_figure_deg"),
+                    ("lobe", "lobe_figure"),
+                )
             },
         ),
         Record(
