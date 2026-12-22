@@ -22,6 +22,7 @@ from benchmarks.liang_2011 import offset, tracking
 from benchmarks.liang_2011 import run as liang_2011
 from benchmarks.liang_2012 import beam, refinement, spectrum, thresholds
 from benchmarks.liu_2012 import run as liu
+from benchmarks.meep_2d import compare as meep_2d
 from benchmarks.rcwa import band_edges, surface
 from benchmarks.records import table
 from benchmarks.size_scaling import scaling
@@ -35,6 +36,7 @@ EXTERNAL = {
     "cwt3d": "cwt3d",
     "fan_2002": "Meep",
     "liu_2012": "S4 and Meep",
+    "meep_2d": "Meep",
     "rcwa": "grcwa",
 }
 
@@ -290,6 +292,16 @@ def records() -> list[Record]:
                 for name in ("frequency", "q")
             },
             solver="solver",
+        ),
+        Record(
+            "meep_2d/results.csv",
+            lambda: written(meep_2d.write_caladan),
+            ("model", "contrast", "periods", "mode"),
+            {"delta_l": (2e-4, 0), "alpha_l": (2e-4, 0)},
+            {
+                name: lambda row, name=name: row[f"meep_{name}"]
+                for name in ("delta_l", "alpha_l")
+            },
         ),
         Record(
             "fan_2002/results.csv",
