@@ -7,6 +7,7 @@ from scipy.integrate import quad
 from stacks import liang_2011
 
 import caladan as cal
+from benchmarks.liang_2012.device import structure
 
 
 class ModeTests(unittest.TestCase):
@@ -248,3 +249,120 @@ class ModeTests(unittest.TestCase):
                 self.assertEqual(len(log), len(expected) > 1)
                 for item in log:
                     self.assertIn(f"binds {len(expected)} TE modes", str(item.message))
+
+
+class LaserModeTests(unittest.TestCase):
+    """Liang 2012 circular device under a GaAs contact layer and air."""
+
+    def device(self, contact, cladding=1500e-9):
+        base = structure("CC")
+        *layers, top = base.layers
+        gaas = cal.Material("GaAs", 3.524)
+        return cal.Structure(
+            base.lattice,
+            [*layers, cal.Layer(top.material, cladding), cal.Layer(gaas, contact)],
+            lower=base.lower,
+            upper=cal.Material("air", 1),
+        )
+
+    def solve(self, guide, **options):
+        with warnings.catch_warnings(record=True) as log:
+            warnings.simplefilter("always")
+            reference = cal.solve_bragg(guide, **options)
+        return reference, [str(item.message) for item in log]
+
+    def test_thick_contact_layer_keeps_the_laser_mode(self):
+        published = cal.solve_bragg(structure("CC"))
+        for contact in (300e-9, 500e-9):
+            guide = self.device(contact)
+            reference, messages = self.solve(guide)
+            self.assertEqual(reference.order, 1)
+            self.assertEqual(len(messages), 1)
+            self.assertRegex(messages[0], "binds 2 TE modes.*using mode 1")
+            for name in ("effective_index", "active_overlap", "patterned_overlap"):
+                actual, expected = getattr(reference, name), getattr(published, name)
+                self.assertAlmostEqual(actual / expected, 1, delta=1e-3)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                terms = cal.solve_coupling(guide)
+            expected = cal.solve_coupling(structure("CC"))
+            np.testing.assert_allclose(terms.direct, expected.direct, rtol=1e-3)
+
+    def test_warning_points_at_the_caller(self):
+        guide = self.device(300e-9)
+        for solve in (cal.solve_bragg, cal.solve_coupling):
+            with warnings.catch_warnings(record=True) as log:
+                warnings.simplefilter("always")
+                solve(guide)
+            self.assertEqual({item.filename for item in log}, {__file__})
+
+    def test_mode_can_be_chosen(self):
+        guide = self.device(300e-9)
+        reference, messages = self.solve(guide, mode=0)
+        self.assertEqual(messages, [])
+        self.assertEqual(reference.order, 0)
+        self.assertLess(reference.active_overlap, 1e-5)
+        with warnings.catch_warnings():
+            # Why: The bare GaAs surface also draws the reflection warning.
+            warnings.filterwarnings("error", message="the guide binds")
+            warnings.filterwarnings("ignore", message="the stack reflects")
+            contact, laser = (cal.solve_coupling(guide, mode=m) for m in (0, 1))
+        self.assertLess(
+            np.linalg.norm(contact.direct), 1e-3 * np.linalg.norm(laser.direct)
+        )
+        for bad in (-1, 2, 1.0, True):
+            with self.assertRaisesRegex(ValueError, "mode"):
+                cal.solve_bragg(guide, mode=bad)
+
+    def test_shared_field_is_reported(self):
+        # Why: Thin claddings couple the guides over a wide range of thickness.
+        cases = [(260, 1500), (255, 300), (270, 300), (255, 500)]
+        for contact, cladding in cases:
+            with self.subTest(contact=contact, cladding=cladding):
+                guide = self.device(contact * 1e-9, cladding * 1e-9)
+                _, messages = self.solve(guide)
+                self.assertEqual(len(messages), 1)
+                self.assertRegex(messages[0], "modes 0, 1 have comparable overlaps")
+        for contact in (200e-9, 500e-9):
+            _, messages = self.solve(self.device(contact))
+            self.assertNotRegex(messages[0], "comparable")
+
+    def test_pattern_outside_every_mode_is_rejected(self):
+        core = cal.Material("core", 3.52)
+        clad = cal.Material("cladding", 3.31)
+        hole = cal.Circle(0.2 * 295e-9, cal.Material("air", 1))
+        guide = cal.Structure(
+            cal.Lattice.square(295e-9),
+            [
+                cal.Layer(clad, 100e-9, pattern=hole),
+                cal.Layer(clad, 2e-6),
+                cal.Layer(core, 300e-9),
+            ],
+            lower=clad,
+            upper=clad,
+        )
+        for solve in (cal.solve_bragg, cal.solve_coupling):
+            with self.assertRaisesRegex(ValueError, "misses the patterned layer"):
+                solve(guide)
+
+    def test_laser_mode_that_misses_the_pattern_is_rejected(self):
+        gaas = cal.Material("GaAs", 3.524)
+        clad = cal.Material("cladding", 3.3)
+        guide = cal.Structure(
+            cal.Lattice.square(295e-9),
+            [
+                cal.Layer(gaas, 250e-9, active=True),
+                cal.Layer(clad, 3e-6),
+                cal.Layer(gaas, 350e-9, pattern=cal.Circle(40e-9, clad)),
+            ],
+            lower=clad,
+            upper=clad,
+        )
+        orders = []
+        for mode in (0, 1):
+            orders.append(cal.solve_bragg(guide, mode=mode).patterned_overlap > 0.1)
+        self.assertEqual(sorted(orders), [False, True])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with self.assertRaisesRegex(ValueError, "misses the patterned layer"):
+                cal.solve_bragg(guide)

@@ -9,7 +9,7 @@ Caladan is a Python library for modeling photonic crystal surface-emitting laser
 ## What it computes
 
 - Fourier coefficients of relative permittivity for circular and triangular holes on any 2D lattice
-- The fundamental bound TE mode and its overlap with each layer
+- The guided TE mode that lases and its overlap with each layer
 - Direct, radiative and higher-order four-wave coupling on a square lattice
 - Modes and threshold losses of infinite and finite square cavities
 - Far fields with polarization and divergence

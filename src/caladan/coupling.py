@@ -11,7 +11,7 @@ from scipy.constants import c
 from scipy.special import roots_legendre
 
 from .geometry import Structure, _integer
-from .mode import solve_bragg
+from .mode import _solve_bragg
 from .stack import _Stack
 
 
@@ -61,7 +61,11 @@ def _check_reflections(structure, film, wavelength):
 
 
 def solve_coupling(
-    structure: Structure, *, order: int = 16, cutoff: int = 10
+    structure: Structure,
+    *,
+    order: int = 16,
+    cutoff: int = 10,
+    mode: int | None = None,
 ) -> Coupling:
     """Compute Bragg coupling for a square guide with one patterned film.
 
@@ -72,6 +76,8 @@ def solve_coupling(
     and below, so light reflected back by a surface, mirror or electrode is
     ignored. Warn if the rest of the stack reflects more than 2% of the power on
     either side. solve_stack gives the reflectance of a whole stack.
+
+    mode selects a guided mode as in solve_bragg. Pass the same value to both.
     """
     order = _integer(order, "quadrature order", 1)
     cutoff = _integer(cutoff, "cutoff", 0)
@@ -84,7 +90,7 @@ def solve_coupling(
     def coefficient(m, n):
         return structure.epsilon_fourier(i, m, n)
 
-    ref = solve_bragg(structure)
+    ref = _solve_bragg(structure, mode, stacklevel=3)
     k = ref.omega / c
     _check_reflections(structure, i, math.tau / k)
     beta = math.tau / math.hypot(*structure.lattice.a1)

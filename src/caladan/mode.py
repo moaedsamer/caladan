@@ -13,7 +13,7 @@ from scipy.linalg import eigh_tridiagonal
 from scipy.optimize import brentq
 from scipy.special import roots_legendre
 
-from .geometry import Structure, _positive
+from .geometry import Structure, _integer, _positive
 
 
 def _basis(q: float, x: float) -> tuple[float, float]:
@@ -104,7 +104,8 @@ class BraggReference:
     """Angular frequency (rad/s), effective index and beta error (rad/m).
 
     guided holds the effective index of every bound TE mode of the guide,
-    fundamental first, each at its own Bragg frequency.
+    fundamental first, each at its own Bragg frequency. order is the position of
+    this mode in that list.
     """
 
     omega: float
@@ -115,14 +116,25 @@ class BraggReference:
     active_overlap: float
     patterned_overlap: float
     guided: tuple[float, ...]
+    order: int
 
 
-def solve_bragg(structure: Structure) -> BraggReference:
-    """Find the fundamental TE reference for a square lattice of period a.
+def solve_bragg(structure: Structure, *, mode: int | None = None) -> BraggReference:
+    """Find the TE reference of the laser mode for a square lattice of period a.
 
-    Warn if the guide binds more than one TE mode, because higher modes can also
-    lase or take power from the fundamental. TM modes are not checked.
+    By default this is the lowest-order mode whose overlap with the active layers
+    is at least a third of the largest. Without active layers, the patterned
+    layers decide. Raise ValueError if this mode misses the patterned layer. Warn
+    if the guide binds more than one TE mode, because the others can also lase or
+    take power. The warning also names modes with more than a tenth of the
+    overlap that decides. mode selects a mode by its order, 0 for the
+    fundamental, without these checks. TM modes are not checked.
     """
+    return _solve_bragg(structure, mode, stacklevel=3)
+
+
+def _solve_bragg(structure, mode, stacklevel):
+    """Solve as solve_bragg and warn at stacklevel, counted from here."""
     u, v = structure.lattice.a1, structure.lattice.a2
     a = math.hypot(*u)
     if (
@@ -133,27 +145,57 @@ def solve_bragg(structure: Structure) -> BraggReference:
     target = math.tau / a
     matches = _Guide.build(structure, lambda s: target / math.sqrt(s)).matches()
     guided = tuple(math.sqrt(match.s) for match in matches)
-    if len(guided) > 1:
-        warnings.warn(
-            f"the guide binds {len(guided)} TE modes with effective indices "
-            f"{', '.join(f'{n:.4f}' for n in guided)}; using the first",
-            stacklevel=2,
-        )
-    k = matches[0].k
-    mode, overlaps = _normalize(_Guide.build(structure, lambda s: k).matches()[0])
-    films = list(zip(structure.layers, overlaps[1:-1], strict=True))
-    active = sum(f for layer, f in films if layer.active)
-    patterned = sum(f for layer, f in films if layer.pattern is not None)
+
+    def shares(overlaps):
+        films = list(zip(structure.layers, overlaps[1:-1], strict=True))
+        active = sum(f for layer, f in films if layer.active)
+        return active, sum(f for layer, f in films if layer.pattern is not None)
+
+    candidates = [shares(_normalize(match)[1]) for match in matches]
+    if mode is None:
+        order = _laser_mode(candidates, guided, stacklevel + 1)
+        if candidates[order][1] < 1e-3 and any(
+            layer.pattern is not None for layer in structure.layers
+        ):
+            raise ValueError(f"guided TE mode {order} misses the patterned layer")
+    else:
+        order = _integer(mode, "mode", 0, len(matches) - 1)
+    k = matches[order].k
+    fixed = _Guide.build(structure, lambda s: k).matches()
+    field, overlaps = _normalize(fixed[order])
     return BraggReference(
         c * k,
-        mode.beta / k,
-        mode.beta - target,
-        mode,
+        field.beta / k,
+        field.beta - target,
+        field,
         overlaps,
-        active,
-        patterned,
+        *shares(overlaps),
         guided,
+        order,
     )
+
+
+def _laser_mode(candidates, guided, stacklevel):
+    """Choose a mode from its (active, patterned) overlaps and warn about others."""
+    if len(guided) == 1:
+        return 0
+    by_active = any(active for active, _ in candidates)
+    weights = [active if by_active else patterned for active, patterned in candidates]
+    order = next(j for j, w in enumerate(weights) if w >= max(weights) / 3)
+    message = (
+        f"the guide binds {len(guided)} TE modes with effective indices "
+        f"{', '.join(f'{n:.4f}' for n in guided)}; using mode {order}"
+    )
+    rivals = [j for j, w in enumerate(weights) if w > weights[order] / 10]
+    if len(rivals) > 1:
+        message += (
+            f"; modes {', '.join(map(str, rivals))} have comparable overlaps with the "
+            f"{'active' if by_active else 'patterned'} layers "
+            f"({', '.join(f'{weights[j]:.3g}' for j in rivals)}), so the laser mode is "
+            "uncertain"
+        )
+    warnings.warn(message, stacklevel=stacklevel)
+    return order
 
 
 @dataclass(frozen=True, slots=True)
