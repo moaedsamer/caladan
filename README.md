@@ -30,7 +30,7 @@ python -m pip install .
 
 ## Example
 
-Find the band-edge modes of a slab with triangular air holes, then the threshold loss of a 70 µm cavity.
+Find the band-edge modes of a slab with triangular air holes, then the threshold power loss of a 70 µm cavity.
 
 ```python
 import caladan as cal
@@ -52,7 +52,7 @@ band, *_ = cal.solve_periodic(terms, cal.solve_bragg(structure))
 length = 70e-6
 target = length * (band.detuning - 1j * band.amplitude_loss)
 (mode,) = cal.solve_finite(terms, length, sections=28, target=target)
-print(f"threshold loss {-mode.value.imag / length / 100:.1f} /cm")
+print(f"threshold power loss {mode.power_loss / 100:.1f} /cm")
 ```
 
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
@@ -62,7 +62,7 @@ More scripts are in [`examples/`](examples). Each function's docstring gives its
 - Lengths are in metres. Layers run bottom to top.
 - Fields vary as exp(−iωt), so a positive imaginary index means loss.
 - Coupled waves are ordered Rx, Sx, Ry, Sy.
-- Finite-cavity eigenvalues are (δ − iα)L, so the threshold loss αL is `-mode.value.imag`.
+- Finite-cavity eigenvalues are (δ − iα)L, where α is an amplitude loss. Gain is normally quoted for power, so compare it with `mode.power_loss`, which is 2α.
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
 
 ## Validation

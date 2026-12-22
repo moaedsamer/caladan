@@ -4,6 +4,7 @@ import numpy as np
 from scipy.linalg import eig
 
 import caladan as cal
+from benchmarks.liang_2012.device import structure
 
 
 class FiniteTests(unittest.TestCase):
@@ -49,3 +50,35 @@ class FiniteTests(unittest.TestCase):
         for n, target, count in [(1, 0, 1), (2, np.nan, 1), (3, 0, 0)]:
             with self.assertRaises(ValueError):
                 cal.solve_finite(terms, 1, sections=n, target=target, count=count)
+
+    def test_power_loss_is_twice_the_amplitude_loss(self):
+        length = 2.0
+        # Why: Without coupling, decoupled waves leave only a uniform loss of 3 /m.
+        loss = cal.Coupling(-3j * np.eye(4), np.zeros((4, 4)))
+        (lossy,) = cal.solve_finite(loss, length, sections=2, target=-8j)
+        (mode,) = cal.solve_finite(
+            cal.Coupling(np.zeros((4, 4)), np.zeros((4, 4))),
+            length,
+            sections=2,
+            target=-2j,
+        )
+        for m in (lossy, mode):
+            self.assertAlmostEqual(m.amplitude_loss, -m.value.imag / length)
+            self.assertAlmostEqual(m.power_loss, 2 * m.amplitude_loss)
+        self.assertAlmostEqual(lossy.amplitude_loss - mode.amplitude_loss, 3)
+
+    def test_large_cavity_approaches_the_infinite_power_loss(self):
+        guide = structure("ET")
+        terms = cal.solve_coupling(guide)
+        band = cal.solve_periodic(terms, cal.solve_bragg(guide))[0]
+        excess = []
+        for length in (1e-3, 2e-3, 4e-3):
+            target = length * (band.detuning - 1j * band.amplitude_loss)
+            (mode,) = cal.solve_finite(terms, length, sections=40, target=target)
+            excess.append(mode.power_loss - band.power_loss)
+        # Why: Surface loss approaches its limit as 1/L^2 and edge loss vanishes as 1/L^3,
+        # Why: so the ratio per doubling falls toward 4 from above.
+        first, second = excess[0] / excess[1], excess[1] / excess[2]
+        self.assertGreater(first, second)
+        self.assertAlmostEqual(second, 4, delta=0.2)
+        self.assertLess(excess[-1], 0.01 * band.power_loss)

@@ -89,7 +89,7 @@ def main():
         mode, beam = far_field(hole)
         center = beam.intensity[100, 100]
         width, height = np.degrees(beam.divergence())
-        print(f"{name}: threshold loss {-mode.value.imag / LENGTH / 100:.1f} /cm")
+        print(f"{name}: threshold power loss {mode.power_loss / 100:.1f} /cm")
         print(f"  on-axis intensity / peak {center:.2f}")
         print(f"  divergence {width:.2f} x {height:.2f} degrees")
         beams[name] = beam

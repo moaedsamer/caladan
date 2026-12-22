@@ -9,7 +9,7 @@ python -m benchmarks.liang_2012.thresholds > thresholds.csv
 python -m benchmarks.liang_2012.beam
 ```
 
-Threshold αL on the paper's 14-section grid:
+Threshold αL on the paper's 14-section grid. α is an amplitude loss, half the power loss:
 
 | Hole | | A | B | C | D |
 |---|---|---:|---:|---:|---:|

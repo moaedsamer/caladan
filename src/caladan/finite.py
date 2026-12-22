@@ -14,6 +14,9 @@ from .geometry import _integer, _positive
 class FiniteMode:
     """Dimensionless (δ − iα)L, face arrays, cell averages and relative residual.
 
+    α is an amplitude loss. Gain and absorption are usually quoted for power,
+    which decays at 2α. Use power_loss to compare with them.
+
     length is the side of the square in metres. Components are Rx, Sx, Ry, Sy. Each array uses [y, x] indexing.
     """
 
@@ -22,6 +25,16 @@ class FiniteMode:
     fields: np.ndarray
     residual: float
     length: float
+
+    @property
+    def amplitude_loss(self) -> float:
+        """Amplitude attenuation α in inverse metres, including edge loss."""
+        return -self.value.imag / self.length
+
+    @property
+    def power_loss(self) -> float:
+        """Power attenuation 2α in inverse metres, including edge loss."""
+        return 2 * self.amplitude_loss
 
 
 def solve_finite(

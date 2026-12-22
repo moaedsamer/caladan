@@ -30,3 +30,4 @@
 
 - `order`, `cutoff`, `sections` and `count` accept NumPy integers.
 - NumPy is declared as a direct dependency, with 1.21.2 as the oldest supported version.
+- `FiniteMode` has `amplitude_loss` and `power_loss` in inverse metres. The README and `examples/far_field.py` now print the power loss, which is twice the amplitude loss they printed before.
