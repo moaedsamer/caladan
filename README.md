@@ -70,6 +70,7 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 |---|---|---|
 | [Liang 2011](benchmarks/liang_2011) | Band-edge frequency and radiation loss | All 18 fill-factor points agree within reading error. The cutoff sweep has a small unexplained frequency offset. |
 | [Liang 2012](benchmarks/liang_2012) | Finite-cavity thresholds and beams | Modes A and B agree within 0.01 on the paper's grid. Modes C and D do not. |
+| [Zhang 2026](benchmarks/size_scaling) | Loss against cavity size | Edge and surface losses follow the paper's L⁻³ and L⁻² laws, with the prefactors that the band curvature predicts. |
 | [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.004 up to r/a = 0.15. Radiative Q is up to 3.4 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
 

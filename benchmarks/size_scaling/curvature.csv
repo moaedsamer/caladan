@@ -1,0 +1,5 @@
+hole,mode,infinite_loss_per_m,detuning_curvature_um,power_loss_curvature_um,edge_ratio,surface_ratio
+circle,A,0.0000,-2.340115,0.648674,1.0002,0.9997
+circle,B,0.0000,-4.068362,2.045190,0.9993,0.9985
+triangle,A,13215.9446,-3.788272,0.995516,0.9999,0.9993
+triangle,B,598.3364,-4.263745,1.794409,0.9994,0.9983

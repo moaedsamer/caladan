@@ -6,6 +6,7 @@ Each directory compares Caladan with published results. It holds the scripts, re
 |---|---|---|
 | [liang_2011](liang_2011) | Infinite periodic PCSELs | None |
 | [liang_2012](liang_2012) | Finite square cavities and beams | None |
+| [size_scaling](size_scaling) | Losses of cavities up to 16000 periods wide | None |
 | [fan_2002](fan_2002) | Guided resonances of a slab in air | Meep |
 | [liu_2012](liu_2012) | Transmission of the same slab | S4 |
 

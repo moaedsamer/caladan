@@ -31,6 +31,7 @@
 - `FarField.quality()` returns M² along x and y, `divergence(level)` measures widths at any level such as 1/e², and `power_fraction(half_angle)` gives the power within a cone.
 - Layers and claddings accept weak absorption or gain, up to an averaged imaginary permittivity of 0.1. `BraggReference.absorption_loss` and `FiniteMode.absorption_loss` report it separately from edge and surface loss.
 - `solve_threshold_gain` converts the loss of a cavity mode into the material gain that the active layers need. See `examples/threshold_gain.py`.
+- `benchmarks/size_scaling` checks how edge and surface losses fall with cavity size against Zhang et al. (2026).
 
 ### Changed
 
