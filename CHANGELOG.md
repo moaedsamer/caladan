@@ -22,6 +22,7 @@
 - Calculate reciprocal lattice vectors and complex Fourier coefficients of relative permittivity, including the phase from an off-center inclusion.
 - `solve_stack` computes reflection, transmission and absorption of a layer stack at normal incidence. `solve_source` returns the field of a source plane inside it.
 - `mode.field(z)` accepts arrays of heights.
+- `solve_te_modes` returns every bound TE mode. `BraggReference.guided` lists their effective indices, and `solve_bragg` and `solve_coupling` warn when there is more than one.
 
 ### Changed
 

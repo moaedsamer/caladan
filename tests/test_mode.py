@@ -1,5 +1,6 @@
 import math
 import unittest
+import warnings
 
 import numpy as np
 from scipy.integrate import quad
@@ -113,7 +114,8 @@ class ModeTests(unittest.TestCase):
             lower=self.air,
             upper=self.air,
         )
-        result = cal.solve_bragg(slab)
+        with self.assertWarnsRegex(UserWarning, "TE modes"):
+            result = cal.solve_bragg(slab)
         k = result.omega / 299792458
         beta = math.tau / 295e-9
         h = math.sqrt(4 * k * k - beta**2)
@@ -152,3 +154,97 @@ class ModeTests(unittest.TestCase):
         self.assertIs(type(field(np.float64(0))), float)
         with self.assertRaisesRegex(ValueError, "NaN"):
             field([0, math.nan])
+
+    def test_mode_count_around_each_cutoff(self):
+        k = math.tau / self.wavelength
+        for order in (1, 2, 3):
+            # Reference: Mode m of a symmetric slab appears at k d NA = m pi.
+            cutoff = order * math.pi / (k * math.sqrt(3))
+            for width, count in ((0.999 * cutoff, order), (1.001 * cutoff, order + 1)):
+                slab = cal.Structure(
+                    self.lattice,
+                    [cal.Layer(self.core, width)],
+                    lower=self.air,
+                    upper=self.air,
+                )
+                modes = cal.solve_te_modes(slab, self.wavelength)
+                self.assertEqual(len(modes), count)
+                self.assertEqual(modes[0], cal.solve_te(slab, self.wavelength))
+                for m, mode in enumerate(modes):
+                    h = math.sqrt(4 * k * k - mode.beta**2)
+                    decay = math.sqrt(mode.beta**2 - k * k)
+                    # Reference: Slab dispersion h d = m pi + 2 atan(decay / h).
+                    self.assertAlmostEqual(
+                        h * width, m * math.pi + 2 * math.atan(decay / h), delta=1e-7
+                    )
+
+    def test_higher_mode_at_cutoff_does_not_hide_the_fundamental(self):
+        for order in range(1, 40):
+            for scale in (1 - 1e-15, 1, 1 + 1e-15, 1 + 1e-12):
+                width = scale * order * self.wavelength / (2 * math.sqrt(3))
+                slab = cal.Structure(
+                    self.lattice,
+                    [cal.Layer(self.core, width)],
+                    lower=self.air,
+                    upper=self.air,
+                )
+                modes = cal.solve_te_modes(slab, self.wavelength)
+                self.assertIn(len(modes), (order, order + 1))
+                self.assertEqual(modes[0], cal.solve_te(slab, self.wavelength))
+
+    def test_higher_modes_are_orthonormal(self):
+        guide = cal.Structure(
+            self.lattice,
+            [
+                cal.Layer(self.core, 0.9e-6),
+                cal.Layer(cal.Material("film", 1.8), 0.6e-6),
+                cal.Layer(cal.Material("top", 1.95), 0.7e-6),
+            ],
+            lower=cal.Material("substrate", 1.5),
+            upper=self.air,
+        )
+        modes = cal.solve_te_modes(guide, self.wavelength)
+        self.assertGreater(len(modes), 2)
+        z = np.linspace(-6e-6, 8e-6, 200001)
+        samples = np.array([mode.field(z) for mode in modes])
+        gram = samples @ samples.T * (z[1] - z[0])
+        np.testing.assert_allclose(gram, np.eye(len(modes)), atol=1e-6)
+        for order, sample in enumerate(samples):
+            strong = sample[abs(sample) > 1e-3 * abs(sample).max()]
+            self.assertEqual(np.sum(np.diff(np.sign(strong)) != 0), order)
+
+    def test_thick_guide_reports_every_mode(self):
+        # Reference: Finite differences on a 1 nm grid at beta = 2 pi / a, then the table
+        # Reference: in issue 44 at the frequency of the fundamental. Its core
+        # Reference: thickness leaves out the 120 nm patterned film.
+        clad = cal.Material("cladding", 3.31)
+        core = cal.Material("core", 3.52)
+        hole = cal.Circle(0.2 * 295e-9, self.air)
+        for total, expected, table in (
+            (360e-9, [3.3764], [3.377]),
+            (720e-9, [3.4448, 3.3821], [3.445, 3.379]),
+            (1120e-9, [3.4758, 3.4447, 3.3376], [3.476, 3.444, 3.330]),
+        ):
+            side = (total - 120e-9) / 2
+            guide = cal.Structure(
+                self.lattice,
+                [
+                    cal.Layer(core, side),
+                    cal.Layer(core, 120e-9, pattern=hole),
+                    cal.Layer(core, side),
+                ],
+                lower=clad,
+                upper=clad,
+            )
+            with self.subTest(total=total), warnings.catch_warnings(record=True) as log:
+                warnings.simplefilter("always")
+                result = cal.solve_bragg(guide)
+                np.testing.assert_allclose(result.guided, expected, atol=3e-4)
+                self.assertAlmostEqual(result.effective_index, result.guided[0])
+                k = result.omega / 299792458
+                modes = cal.solve_te_modes(guide, math.tau / k)
+                indices = [mode.beta / k for mode in modes]
+                np.testing.assert_allclose(indices, table, atol=1e-3)
+                self.assertEqual(len(log), len(expected) > 1)
+                for item in log:
+                    self.assertIn(f"binds {len(expected)} TE modes", str(item.message))

@@ -13,7 +13,7 @@ from .geometry import (
     Structure,
     liang_indices,
 )
-from .mode import BraggReference, TEMode, solve_bragg, solve_te
+from .mode import BraggReference, TEMode, solve_bragg, solve_te, solve_te_modes
 from .periodic import PeriodicMode, solve_periodic
 from .stack import Incidence, StackResponse, solve_source, solve_stack
 
@@ -42,4 +42,5 @@ __all__ = [
     "solve_source",
     "solve_stack",
     "solve_te",
+    "solve_te_modes",
 ]
