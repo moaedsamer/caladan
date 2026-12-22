@@ -5,10 +5,12 @@ from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
 from .geometry import (
     Circle,
+    Ellipse,
     EquilateralTriangle,
     Lattice,
     Layer,
     Material,
+    Polygon,
     RightIsoscelesTriangle,
     Structure,
     liang_indices,
@@ -21,6 +23,7 @@ __all__ = [
     "BraggReference",
     "Circle",
     "Coupling",
+    "Ellipse",
     "EquilateralTriangle",
     "FarField",
     "FiniteMode",
@@ -29,6 +32,7 @@ __all__ = [
     "Layer",
     "Material",
     "PeriodicMode",
+    "Polygon",
     "RightIsoscelesTriangle",
     "StackResponse",
     "Structure",
