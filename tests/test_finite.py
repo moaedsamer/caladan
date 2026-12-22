@@ -134,7 +134,9 @@ class FiniteTests(unittest.TestCase):
         terms = cal.solve_coupling(structure("CC"))
         matrix = terms.direct + terms.radiation + terms.higher
         values = dense(matrix, 70e-6, 14)[0]
-        for target in (-13 - 0.1j, -6.6 - 0.2j, -4, -3.5 - 0.2j, 9.4 - 2.2j):
+        # Why: At the last two, the first search does miss one.
+        targets = (-13 - 0.1j, -6.6 - 0.2j, -4, -3.5 - 0.2j, 9.4 - 2.2j)
+        for target in (*targets, -5 - 0.2j, 12 - 1j):
             distances = np.sort(abs(values - target))
             for count in (2, 3, 6, 10):
                 with self.subTest(target=target, count=count):
