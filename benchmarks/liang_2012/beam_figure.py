@@ -26,8 +26,8 @@ FIELDS = (
     "axis",
     "scale",
     "scale_fit",
-    "shift_x_deg",
-    "shift_y_deg",
+    "shift_deg",
+    "offset_deg",
     "rms",
     "center",
     "center_figure",
@@ -111,24 +111,28 @@ def compare():
             surface = RectBivariateSpline(theta, theta, maps[component], kx=3, ky=3)
 
             def along(parameters, position=position, axis=axis, surface=surface):
-                """Return Caladan on the cut, for a scale and the center of the beam."""
-                scale, x, y = parameters
-                angle = position / scale
-                points = (y, x + angle) if axis == "x" else (y + angle, x)
-                return surface.ev(*points)
+                """Return Caladan on a cut shifted along its axis and offset from the center."""
+                scale, shift, offset = parameters
+                angle = position / scale + shift
+                return surface.ev(
+                    *((offset, angle) if axis == "x" else (angle, offset))
+                )
 
             def fit(first, last, figure=figure, along=along, scale=scale):
                 return least_squares(
                     lambda p: along(p) - figure,
-                    [scale, 0, 0],
+                    [scale, 0, 0.05],
                     bounds=([first, -0.2, -0.2], [last, 0.2, 0.2]),
                     x_scale=[scale / 20, 0.05, 0.05],
                 )
 
             best = fit(scale / 2, 2 * scale).x[0]
             fixed = fit(scale * (1 - 1e-9), scale * (1 + 1e-9))
-            _, dx, dy = fixed.x
-            shift = dx if axis == "x" else dy
+            _, shift, offset = fixed.x
+            # Why: Both beams are symmetric in y and the ring also in x. Then either sign
+            # Why: of the offset fits equally well, and rounding would choose it.
+            if shape == "CC" or axis == "x":
+                offset = abs(offset)
             angle = position / scale + shift
             ours = maps[component][220] if axis == "x" else maps[component][:, 220]
             # Why: The figure has one color scale for the map and its components.
@@ -140,8 +144,8 @@ def compare():
                 axis,
                 f"{scale:.3f}",
                 f"{best:.3f}",
-                f"{dx:.3f}",
-                f"{dy:.3f}",
+                f"{shift:.3f}",
+                f"{offset:.3f}",
                 f"{np.sqrt(np.mean(fixed.fun**2)):.4f}",
                 f"{ours[220]:.3f}",
                 f"{np.interp(0, angle, figure):.3f}",
