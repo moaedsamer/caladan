@@ -63,7 +63,15 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install . ${{ matrix.pins }}
-      - run: python -m unittest discover -s tests -v
+      # The old wheels can segfault in the Cerjan eigenproblem on some runners.
+      - name: Use a consistent OpenBLAS kernel for the oldest wheels
+        if: matrix.pins
+        run: |
+          if grep -qw avx2 /proc/cpuinfo && grep -qw fma /proc/cpuinfo; then
+            echo "OPENBLAS_CORETYPE=Haswell" >> "$GITHUB_ENV"
+          fi
+          echo "OPENBLAS_VERBOSE=2" >> "$GITHUB_ENV"
+      - run: python -X faulthandler -m unittest discover -s tests -v
 
   package:
     name: Built package
