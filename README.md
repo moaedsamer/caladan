@@ -77,7 +77,7 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.004 up to r/a = 0.15. Radiative Q is up to 3.4 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
 
-Caladan is suited to low-contrast semiconductor PCSELs. Do not rely on its radiative loss for high-contrast slabs in air.
+Caladan is suited to low-contrast semiconductor PCSELs. Do not rely on its radiative loss for high-contrast slabs in air. It ignores light reflected back by a surface, mirror or electrode, and `solve_coupling` warns when that matters.
 
 ## Contributing
 

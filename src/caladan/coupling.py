@@ -1,6 +1,7 @@
 """Four-wave coupling in the exp(-i omega t) convention."""
 
 import math
+import warnings
 from dataclasses import dataclass, field
 from functools import cache
 from itertools import product
@@ -11,6 +12,7 @@ from scipy.special import roots_legendre
 
 from .geometry import Structure, _integer
 from .mode import solve_bragg
+from .stack import _Stack
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -33,6 +35,29 @@ class Coupling:
         return sum(self.orders.values(), np.zeros_like(self.direct))
 
 
+def _check_reflections(structure, film, wavelength):
+    """Warn if radiation from the film would come back from the rest of the stack."""
+    stack = _Stack.build(structure, wavelength)
+    sides = [
+        f"{power:.0%} from {name}"
+        for name, power in (
+            ("below", abs(stack.down[film + 1]) ** 2),
+            ("above", abs(stack.up[film + 1]) ** 2),
+        )
+        # Why: Steps between the semiconductor layers of the Liang stacks reflect up to
+        # Why: 0.8%. At 2% a wave of relative amplitude 0.14 returns, which can change
+        # Why: the radiated power by about 28%.
+        if power > 0.02
+    ]
+    if sides:
+        warnings.warn(
+            "the stack reflects light radiated by the patterned layer: "
+            f"{' and '.join(sides)}. solve_coupling ignores this, so radiation "
+            "losses are unreliable",
+            stacklevel=3,
+        )
+
+
 def solve_coupling(
     structure: Structure, *, order: int = 16, cutoff: int = 10
 ) -> Coupling:
@@ -40,6 +65,11 @@ def solve_coupling(
 
     order sets Gauss-Legendre nodes per dimension for radiation and higher orders.
     cutoff bounds both intermediate indices. Zero disables higher orders.
+
+    Radiation is computed as if the patterned film continued without end above
+    and below, so light reflected back by a surface, mirror or electrode is
+    ignored. Warn if the rest of the stack reflects more than 2% of the power on
+    either side. solve_stack gives the reflectance of a whole stack.
     """
     order = _integer(order, "quadrature order", 1)
     cutoff = _integer(cutoff, "cutoff", 0)
@@ -54,6 +84,7 @@ def solve_coupling(
 
     ref = solve_bragg(structure)
     k = ref.omega / c
+    _check_reflections(structure, i, math.tau / k)
     beta = math.tau / math.hypot(*structure.lattice.a1)
     scale = -(k**2) / (2 * beta)
     direct = np.zeros((4, 4), complex)
