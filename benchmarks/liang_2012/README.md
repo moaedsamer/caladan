@@ -9,7 +9,7 @@ python -m benchmarks.liang_2012.thresholds > benchmarks/liang_2012/thresholds.cs
 python -m benchmarks.liang_2012.beam > benchmarks/liang_2012/beam.csv
 ```
 
-The recorded files come from Python 3.14.4, NumPy 2.5.5 and SciPy 1.18.1. The tests regenerate the thresholds and compare them within 10⁻⁶.
+The recorded files come from Python 3.14.4, NumPy 2.5.5 and SciPy 1.18.1, with the paper's cutoff of 10. The tests regenerate the thresholds and compare them within 10⁻⁶.
 
 Threshold αL on the paper's 14-section grid. α is an amplitude loss, half the power loss:
 

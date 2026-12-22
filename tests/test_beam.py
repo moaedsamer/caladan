@@ -320,7 +320,7 @@ class LiangBeamTests(unittest.TestCase):
         cls.modes = {}
         for shape in ("CC", "ET"):
             device = structure(shape)
-            terms = cal.solve_coupling(device)
+            terms = cal.solve_coupling(device, cutoff=10)
             bands = cal.solve_periodic(terms, cal.solve_bragg(device))
             target = LENGTH * (bands[0].detuning - 1j * bands[0].amplitude_loss)
             for n in (14, 28, 56):
@@ -478,7 +478,7 @@ class LiangBeamTests(unittest.TestCase):
     def test_mode_carries_the_coupling_that_produced_it(self):
         circular, triangular = (self.modes[shape, 28] for shape in ("CC", "ET"))
         device = structure("CC")
-        terms = cal.solve_coupling(device)
+        terms = cal.solve_coupling(device, cutoff=10)
         np.testing.assert_array_equal(circular.coupling.waves, terms.waves)
         with self.assertRaises(AssertionError):
             np.testing.assert_allclose(triangular.coupling.waves, terms.waves)
