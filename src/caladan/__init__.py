@@ -15,7 +15,12 @@ from .geometry import (
     Structure,
     liang_indices,
 )
-from .lasing import LasingModes, solve_lasing
+from .lasing import (
+    LasingModes,
+    ThresholdGain,
+    solve_lasing,
+    solve_threshold_gain,
+)
 from .mode import BraggReference, TEMode, solve_bragg, solve_te, solve_te_modes
 from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
@@ -39,6 +44,7 @@ __all__ = [
     "StackResponse",
     "Structure",
     "TEMode",
+    "ThresholdGain",
     "liang_indices",
     "solve_bragg",
     "solve_coupling",
@@ -50,5 +56,6 @@ __all__ = [
     "solve_stack",
     "solve_te",
     "solve_te_modes",
+    "solve_threshold_gain",
     "track_modes",
 ]

@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
+from scipy.constants import c
 from scipy.linalg import eig, solve
 from scipy.ndimage import map_coordinates
 
 from .coupling import Coupling
 from .finite import FiniteMode, solve_finite
-from .geometry import _integer, _positive
+from .geometry import Structure, _integer, _positive
+from .mode import BraggReference
 
 # Why: The full spectrum on this grid takes under a second and resolves four periods.
 COARSE = 14
@@ -31,6 +34,49 @@ class LasingModes:
     def margin(self) -> float:
         """Extra power loss of the second mode, in inverse metres."""
         return self.modes[1].power_loss - self.modes[0].power_loss
+
+
+@dataclass(frozen=True, slots=True)
+class ThresholdGain:
+    """Power gain at threshold in inverse metres.
+
+    modal is the gain of the guided mode and material the gain of the active layers
+    that produces it. confinement is modal divided by material.
+    """
+
+    modal: float
+    material: float
+    confinement: float
+
+
+def solve_threshold_gain(
+    structure: Structure, reference: BraggReference, mode: FiniteMode
+) -> ThresholdGain:
+    """Find the gain that the active layers need to balance the loss of a mode.
+
+    The power loss of the mode includes absorption. The confinement is the overlap
+    of every active layer over its full thickness, times its index over the
+    effective index. If a layer stands for quantum wells with their barriers, the
+    material gain is the average over that layer. First order in the gain.
+
+    Gain or absorption that the layers already have counts as part of the loss, so
+    the result is what must be added to it. Raise ValueError if the mode already
+    has net gain.
+    """
+    wavenumber = mode.coupling.wavenumber
+    if wavenumber is None or not math.isclose(reference.omega / c, wavenumber):
+        raise ValueError("reference and mode must belong to the same guided mode")
+    if mode.power_loss <= 0:
+        raise ValueError("the mode already has net gain")
+    confinement = 0.0
+    for layer, overlap in zip(structure.layers, reference.overlaps[1:-1], strict=True):
+        if layer.active:
+            if layer.pattern is not None:
+                raise ValueError("a patterned active layer is not supported")
+            confinement += overlap * layer.material.n.real / reference.effective_index
+    if not confinement:
+        raise ValueError("mark at least one layer as active to find its gain")
+    return ThresholdGain(mode.power_loss, mode.power_loss / confinement, confinement)
 
 
 def _spectrum(coupling: Coupling, length: float) -> list[FiniteMode]:
