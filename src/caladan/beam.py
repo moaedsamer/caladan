@@ -22,9 +22,9 @@ class FarField:
     the sampled grid equal to one. resolution is the diffraction limit
     wavelength / length of the cavity. peak is the power per steradian where the
     intensity is one, as a fraction of all the power the mode loses through its
-    edges and both surfaces. It is nan for a mode without loss. spread holds the
-    standard deviations of the emitted power along x and y in wavelengths, and
-    covariance those of position with direction, which a flat phase makes zero.
+    edges, both surfaces and net absorption. It is nan without surface loss. spread
+    holds the standard deviations of the emitted power along x and y in wavelengths,
+    and covariance those of position with direction, which a flat phase makes zero.
     """
 
     theta_x: np.ndarray
@@ -255,7 +255,8 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
     # Why: Parseval's theorem shares it out over k^2 / 4 pi^2 times the solid angle.
     emitted = np.sum(abs(near) ** 2) * (length / n) ** 2
     density = (peak * coefficients.wavenumber / math.tau) ** 2 / emitted
-    share = mode.surface_loss / 2 / mode.power_loss if mode.power_loss else math.nan
+    surface = mode.surface_loss
+    share = surface / 2 / mode._lost if surface > 0 else math.nan
     power = np.sum(abs(near) ** 2, axis=0)
     centers = np.arange(n) - (n - 1) / 2
     spread, covariance = [], []

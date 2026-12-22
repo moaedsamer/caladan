@@ -71,9 +71,7 @@ def solve_periodic(
     _positive(reference.omega, "Bragg angular frequency")
     _positive(reference.effective_index, "effective index")
     if isinstance(coefficients, Coupling):
-        coefficients = (
-            coefficients.direct + coefficients.radiation + coefficients.higher
-        )
+        coefficients = coefficients.total
     matrix = np.asarray(coefficients, dtype=complex)
     if matrix.shape != (4, 4) or not np.isfinite(matrix).all():
         raise ValueError("expected a finite 4 × 4 coupling matrix")

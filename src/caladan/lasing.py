@@ -39,7 +39,7 @@ def _spectrum(coupling: Coupling, length: float) -> list[FiniteMode]:
     step = np.diag(np.ones(n - 1), -1)
     x, y = np.kron(np.eye(n), step), np.kron(step, np.eye(n))
     identity = np.eye(n * n)
-    matrix = coupling.direct + coupling.radiation + coupling.higher
+    matrix = coupling.total
     operator = np.kron(length * matrix, identity).astype(complex)
     # Reference: Liang 2012 Eqs. 21-22, solved for the cell averages.
     for k, upstream in enumerate((x, x.T, y, y.T)):
@@ -100,15 +100,17 @@ def solve_lasing(
     spectrum = [
         m
         for m in _spectrum(coupling, length)
-        if m.roughness < 1.2 and m.dropped_detuning < 0.35 * m.amplitude_loss
+        if m.roughness < 1.2 and m.dropped_detuning < 0.35 * m._cavity_loss
     ]
     spectrum.sort(key=lambda m: m.power_loss)
     found: list[FiniteMode] = []
     for start in spectrum:
         found.sort(key=lambda m: m.power_loss)
         # Why: Refinement changes losses by a few percent and can reorder modes.
-        if len(found) >= count and start.power_loss > 1.1 * found[count - 1].power_loss:
-            break
+        if len(found) >= count:
+            last = found[count - 1]
+            if start.power_loss > last.power_loss + 0.2 * last._cavity_loss:
+                break
         for mode in solve_finite(
             coupling, length, sections=sections, target=start.value, count=4
         ):

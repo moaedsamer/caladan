@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cmath
 import math
 import warnings
 from collections.abc import Callable
@@ -83,7 +84,8 @@ class TEMode:
 def solve_te_modes(structure: Structure, wavelength: float) -> tuple[TEMode, ...]:
     """Find every bound TE mode at vacuum wavelength in metres, fundamental first.
 
-    Require real positive averaged permittivities and both claddings.
+    Require both claddings and averaged permittivities with a positive real part.
+    An imaginary part up to 0.1 is allowed and does not affect the result.
     Raise ValueError if there is no bound mode. Each real field has
     integral of its square over all z equal to one (Liang 2011, Eqs. 15, 22).
     TM modes are not checked.
@@ -105,7 +107,9 @@ class BraggReference:
 
     guided holds the effective index of every bound TE mode of the guide,
     fundamental first, each at its own Bragg frequency. order is the position of
-    this mode in that list.
+    this mode in that list. absorption_loss is the power attenuation in inverse
+    metres from the imaginary permittivity of every medium, weighted by overlaps.
+    It is negative for net gain. First order in the absorption.
     """
 
     omega: float
@@ -117,6 +121,7 @@ class BraggReference:
     patterned_overlap: float
     guided: tuple[float, ...]
     order: int
+    absorption_loss: float
 
 
 def solve_bragg(structure: Structure, *, mode: int | None = None) -> BraggReference:
@@ -172,7 +177,18 @@ def _solve_bragg(structure, mode, stacklevel):
         *shares(overlaps),
         guided,
         order,
+        k**2 / field.beta * _imaginary(structure, overlaps),
     )
+
+
+def _imaginary(structure, overlaps) -> float:
+    """Average the imaginary relative permittivity over the mode."""
+    values = [
+        structure.epsilon_at(-math.inf),
+        *(structure.epsilon_fourier(i, 0, 0) for i in range(len(structure.layers))),
+        structure.epsilon_at(math.inf),
+    ]
+    return sum(f * v.imag for f, v in zip(overlaps, values, strict=True))
 
 
 def _laser_mode(candidates, guided, stacklevel):
@@ -221,8 +237,19 @@ class _Guide:
             *(structure.epsilon_fourier(i, 0, 0) for i in range(len(layers))),
             structure.epsilon_at(math.inf),
         ]
-        if any(v.imag or not math.isfinite(v.real) or v.real <= 0 for v in values):
-            raise ValueError("TE modes require real positive relative permittivity")
+        if not all(cmath.isfinite(v) and v.real > 0 for v in values):
+            raise ValueError("TE modes require positive real relative permittivity")
+        # Why: A few metal holes leave the average positive, but they repel the light.
+        holes = [layer.pattern for layer in layers if layer.pattern is not None]
+        if any(hole.material.epsilon.real <= 0 for hole in holes):
+            raise ValueError("holes filled with metal are not supported")
+        # Why: Against exact complex slabs, first-order loss is then within 0.7%. In
+        # Why: a guide so thin that it barely binds, the error can reach 7%.
+        if any(abs(v.imag) > 0.1 for v in values):
+            raise ValueError(
+                "absorption is too strong for a first-order treatment; the imaginary "
+                "part of the averaged relative permittivity must stay below 0.1"
+            )
         lower, *films, upper = [v.real for v in values]
         cutoff = max(lower, upper)
         peak = max(films)

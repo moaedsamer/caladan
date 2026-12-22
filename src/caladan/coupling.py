@@ -10,7 +10,7 @@ import numpy as np
 from scipy.constants import c
 from scipy.special import roots_legendre
 
-from .geometry import Structure, _integer
+from .geometry import Material, Structure, _integer
 from .mode import _solve_bragg
 from .stack import _Stack
 
@@ -22,7 +22,8 @@ class Coupling:
     waves maps those amplitudes to the emitted Ex, Ey at the upper face of the
     patterned film. wavenumber is the emitted vacuum wavenumber and beta the
     Bragg wavenumber 2π/a, both in rad/m. tail estimates the higher orders beyond
-    those in orders.
+    those in orders. absorption is the amplitude attenuation of all four waves from
+    the average imaginary permittivity.
     """
 
     direct: np.ndarray
@@ -32,6 +33,7 @@ class Coupling:
     wavenumber: float | None = None
     beta: float | None = None
     tail: np.ndarray | None = None
+    absorption: float = 0.0
 
     @property
     def higher(self) -> np.ndarray:
@@ -39,10 +41,24 @@ class Coupling:
         start = np.zeros_like(self.direct) if self.tail is None else self.tail
         return sum(self.orders.values(), start)
 
+    @property
+    def total(self) -> np.ndarray:
+        """The complete matrix, whose eigenvalues are δ − iα at the band edge."""
+        lossy = -1j * self.absorption * np.eye(4)
+        return self.direct + self.radiation + self.higher + lossy
+
 
 def _check_reflections(structure, film, wavelength):
     """Warn if radiation from the film would come back from the rest of the stack."""
-    stack = _Stack.build(structure, wavelength)
+    # Why: Weak absorption outside the layers does not change what they reflect.
+    lower, upper = (
+        Material(medium.name, math.sqrt(medium.epsilon.real))
+        for medium in (structure.lower, structure.upper)
+    )
+    transparent = Structure(
+        structure.lattice, structure.layers, lower=lower, upper=upper
+    )
+    stack = _Stack.build(transparent, wavelength)
     sides = [
         f"{power:.0%} from {name}"
         for name, power in (
@@ -173,4 +189,6 @@ def solve_coupling(
             (v for (m, n), v in orders.items() if max(abs(m), abs(n)) > cutoff // 2),
             np.zeros_like(direct),
         )
-    return Coupling(direct, radiation, orders, waves, k, beta, tail)
+    return Coupling(
+        direct, radiation, orders, waves, k, beta, tail, ref.absorption_loss / 2
+    )

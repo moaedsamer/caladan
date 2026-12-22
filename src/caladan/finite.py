@@ -55,17 +55,39 @@ class FiniteMode:
     def surface_loss(self) -> float:
         """Power radiated vertically, up and down together, in inverse metres.
 
-        edge_loss and surface_loss are computed independently of the eigenvalue
-        and sum to power_loss.
+        edge_loss, surface_loss and absorption_loss are computed independently of
+        the eigenvalue and sum to power_loss.
         """
+        return self._work(self.coupling.radiation)
+
+    @property
+    def _cavity_loss(self) -> float:
+        """Amplitude loss without the absorption or gain in the layers."""
+        return self.amplitude_loss - self.absorption_loss / 2
+
+    @property
+    def absorption_loss(self) -> float:
+        """Power absorbed in the layers, in inverse metres. Negative for net gain."""
+        return self._work(self.coupling.total - self.coupling.radiation)
+
+    def _work(self, matrix: np.ndarray) -> float:
         fields = self.fields.reshape(4, -1)
-        work = np.vdot(fields, self.coupling.radiation @ fields).imag
+        work = np.vdot(fields, matrix @ fields).imag
         return float(-2 * work / np.vdot(fields, fields).real)
 
     @property
     def surface_fraction(self) -> float:
-        """Share of the lost power that leaves through both surfaces together."""
-        return self.surface_loss / (self.edge_loss + self.surface_loss)
+        """Share of the lost power that leaves through both surfaces together.
+
+        The lost power is what the edges, the surfaces and net absorption take.
+        Net gain in the layers does not reduce it.
+        """
+        return self.surface_loss / self._lost
+
+    @property
+    def _lost(self) -> float:
+        """Power taken by edges, surfaces and net absorption, in inverse metres."""
+        return self.edge_loss + self.surface_loss + max(self.absorption_loss, 0.0)
 
     def _steps(self) -> tuple[float, float]:
         """Return Σ|Δf|² / Σ|f|² between neighboring cells along y and x."""
@@ -107,12 +129,13 @@ class FiniteMode:
         adds more of them.
 
         A mode is resolved if roughness is below 0.3, about eight cells per
-        period, and dropped_detuning is below a quarter of the amplitude loss.
+        period, and dropped_detuning is below a quarter of the amplitude loss without
+        absorption.
         The band-edge modes A and B of the Liang 2012 devices stay under 7% from
         70 µm to 2 mm. The quarter is a judgment, because other modes fill the
         range up to the cell-to-cell ones without a gap.
         """
-        limit = 0.25 * self.amplitude_loss
+        limit = 0.25 * self._cavity_loss
         return bool(self.roughness < 0.3 and self.dropped_detuning < limit)
 
 
@@ -257,7 +280,7 @@ def solve_finite(
     _positive(length, "length")
     n = _integer(sections, "sections", 2)
     count = _integer(count, "count", 1, 4 * n * n - 2)
-    matrix = coefficients.direct + coefficients.higher + coefficients.radiation
+    matrix = coefficients.total
     if (
         matrix.shape != (4, 4)
         or not np.isfinite(matrix).all()

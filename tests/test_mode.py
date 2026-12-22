@@ -84,7 +84,7 @@ class ModeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "lower"):
             cal.solve_te(cal.Structure(self.lattice, [film]), self.wavelength)
         lossy = cal.Material("lossy", 1 + 0.1j)
-        with self.assertRaisesRegex(ValueError, "real"):
+        with self.assertRaisesRegex(ValueError, "absorption is too strong"):
             cal.solve_te(
                 cal.Structure(self.lattice, [film], lower=lossy, upper=self.air),
                 self.wavelength,
