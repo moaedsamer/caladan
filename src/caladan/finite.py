@@ -19,7 +19,8 @@ class FiniteMode:
     α is an amplitude loss. Gain and absorption are usually quoted for power,
     which decays at 2α. Use power_loss to compare with them.
 
-    length is the side of the square in metres. Components are Rx, Sx, Ry, Sy. Each array uses [y, x] indexing.
+    length is the side of the square in metres. coupling is the one solved, so
+    later steps cannot mix two devices. Components are Rx, Sx, Ry, Sy. Each array uses [y, x] indexing.
     """
 
     value: complex
@@ -27,6 +28,7 @@ class FiniteMode:
     fields: np.ndarray
     residual: float
     length: float
+    coupling: Coupling
 
     @property
     def amplitude_loss(self) -> float:
@@ -209,5 +211,5 @@ def solve_finite(
             np.pad(sy, ((0, 1), (0, 0))),
         )
         fields = cells.reshape(4, n, n)
-        modes.append(FiniteMode(value, faces, fields, residual, length))
+        modes.append(FiniteMode(value, faces, fields, residual, length, coefficients))
     return tuple(modes)

@@ -31,9 +31,9 @@ def guide():
     )
 
 
-def uniform_mode(fields, length):
+def uniform_mode(terms, fields, length):
     fields = np.asarray(fields, dtype=complex)
-    return cal.FiniteMode(0j, (), fields, 0.0, length)
+    return cal.FiniteMode(0j, (), fields, 0.0, length, terms)
 
 
 def synthetic(waves, wavenumber=6e6):
@@ -111,7 +111,7 @@ class TransformTests(unittest.TestCase):
         theta_x = np.array([-0.11, 0.0, 0.07])
         theta_y = np.array([-0.05, 0.13])
         beam = cal.solve_far_field(
-            synthetic(waves, k), uniform_mode(fields, length), theta_x, theta_y
+            uniform_mode(synthetic(waves, k), fields, length), theta_x, theta_y
         )
         nodes, weights = np.polynomial.legendre.leggauss(12)
         h = length / n
@@ -144,7 +144,7 @@ class TransformTests(unittest.TestCase):
         fields[0] = 1
         theta = np.linspace(-0.03, 0.03, 1201)
         beam = cal.solve_far_field(
-            synthetic(waves, k), uniform_mode(fields, length), theta, theta
+            uniform_mode(synthetic(waves, k), fields, length), theta, theta
         )
         # Reference: sinc^2 half maximum at k tan(theta) L / 2 = 1.39155738.
         expected = 2 * math.atan(2 * 1.39155737825151 / (k * length))
@@ -152,25 +152,26 @@ class TransformTests(unittest.TestCase):
             self.assertAlmostEqual(width / expected, 1, delta=2e-4)
 
     def test_invalid_inputs(self):
+        ones = np.ones((4, 2, 2))
         terms = synthetic(np.ones((2, 4)))
-        mode = uniform_mode(np.ones((4, 2, 2)), 1e-5)
+        mode = uniform_mode(terms, ones, 1e-5)
         good = np.linspace(-0.01, 0.01, 5)
         zero = np.zeros((4, 4))
         for bad in [
-            (cal.Coupling(zero, zero), mode, good, good),
-            (terms, uniform_mode(np.ones((4, 2, 2)), 0), good, good),
-            (terms, mode, [], good),
-            (terms, mode, good, [np.nan]),
-            (terms, mode, good, [2.0]),
-            (terms, mode, np.ones((2, 2)), good),
-            (synthetic(np.zeros((2, 4))), mode, good, good),
+            (uniform_mode(cal.Coupling(zero, zero), ones, 1e-5), good, good),
+            (uniform_mode(terms, ones, 0), good, good),
+            (mode, [], good),
+            (mode, good, [np.nan]),
+            (mode, good, [2.0]),
+            (mode, np.ones((2, 2)), good),
+            (uniform_mode(synthetic(np.zeros((2, 4))), ones, 1e-5), good, good),
         ]:
             with self.assertRaises(ValueError):
                 cal.solve_far_field(*bad)
         with self.assertRaises(ValueError):
-            cal.solve_far_field(terms, mode, good / 100, good / 100).divergence()
+            cal.solve_far_field(mode, good / 100, good / 100).divergence()
         with self.assertRaises(ValueError):
-            cal.solve_far_field(terms, mode, good + 1e-3, good).divergence()
+            cal.solve_far_field(mode, good + 1e-3, good).divergence()
 
 
 class LiangBeamTests(unittest.TestCase):
@@ -186,11 +187,11 @@ class LiangBeamTests(unittest.TestCase):
             target = LENGTH * (bands[0].detuning - 1j * bands[0].amplitude_loss)
             for n in (14, 28, 56):
                 (mode,) = cal.solve_finite(terms, LENGTH, sections=n, target=target)
-                cls.modes[shape, n] = terms, mode
+                cls.modes[shape, n] = mode
 
     def beam(self, shape, n=28, samples=201):
         theta = np.radians(np.linspace(-2, 2, samples))
-        return cal.solve_far_field(*self.modes[shape, n], theta, theta)
+        return cal.solve_far_field(self.modes[shape, n], theta, theta)
 
     def test_circular_azimuthal_ring(self):
         beam = self.beam("CC")
@@ -241,3 +242,17 @@ class LiangBeamTests(unittest.TestCase):
             self.assertTrue(np.all(second < first), by_grid)
             # Why: Interpolated crossings need not converge monotonically.
             np.testing.assert_allclose(by_angle[:2], by_angle[[2, 2]], rtol=1e-3)
+
+    def test_mode_carries_the_coupling_that_produced_it(self):
+        circular, triangular = (self.modes[shape, 28] for shape in ("CC", "ET"))
+        device = structure("CC")
+        terms = cal.solve_coupling(device)
+        np.testing.assert_array_equal(circular.coupling.waves, terms.waves)
+        with self.assertRaises(AssertionError):
+            np.testing.assert_allclose(triangular.coupling.waves, terms.waves)
+        theta = np.radians(np.linspace(-2, 2, 21))
+        # Why: The old signature allowed the coupling of another device here.
+        with self.assertRaises(TypeError):
+            cal.solve_far_field(terms, triangular, theta, theta)
+        beam = cal.solve_far_field(circular, theta, theta)
+        self.assertLess(beam.intensity[10, 10], 1e-9)

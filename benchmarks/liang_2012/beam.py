@@ -22,17 +22,17 @@ def mode_a(shape, sections):
     for n in sections:
         target = LENGTH * (bands[0].detuning - 1j * bands[0].amplitude_loss)
         (mode,) = cal.solve_finite(terms, LENGTH, sections=n, target=target)
-        yield n, terms, mode
+        yield n, mode
 
 
-def beam(terms, mode, samples):
+def beam(mode, samples):
     theta = np.radians(np.linspace(-2, 2, samples))
-    return cal.solve_far_field(terms, mode, theta, theta)
+    return cal.solve_far_field(mode, theta, theta)
 
 
 def write_map(writer, shape):
-    ((_, terms, mode),) = mode_a(shape, [56])
-    far = beam(terms, mode, 201)
+    ((_, mode),) = mode_a(shape, [56])
+    far = beam(mode, 201)
     writer.writerow(["theta_x_deg", "theta_y_deg", "intensity_x", "intensity_y"])
     for i, ty in enumerate(np.degrees(far.theta_y)):
         for j, tx in enumerate(np.degrees(far.theta_x)):
@@ -53,9 +53,9 @@ def write_summary(writer):
         ]
     )
     for shape in ("CC", "ET"):
-        for n, terms, mode in mode_a(shape, [14, 28, 56]):
+        for n, mode in mode_a(shape, [14, 28, 56]):
             for samples in (101, 201, 401) if n == 56 else (401,):
-                far = beam(terms, mode, samples)
+                far = beam(mode, samples)
                 widths = np.degrees(far.divergence())
                 y = np.sum(abs(far.y) ** 2) / far.intensity.sum()
                 middle = samples // 2

@@ -5,7 +5,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .coupling import Coupling
 from .finite import FiniteMode
 from .geometry import _positive
 
@@ -79,23 +78,20 @@ def _transform(angles, wavenumber, step, n):
     )
 
 
-def solve_far_field(
-    coefficients: Coupling,
-    mode: FiniteMode,
-    theta_x,
-    theta_y,
-) -> FarField:
+def solve_far_field(mode: FiniteMode, theta_x, theta_y) -> FarField:
     """Transform the emitted field of a mode over its square aperture.
+
+    The emitted wave amplitudes come from the coupling stored on the mode.
 
     The angles are measured from the surface normal in the xz and yz planes.
     The emitted field is constant over each cell of the finite solution.
     """
-    length = mode.length
+    coefficients, length = mode.coupling, mode.length
     _positive(length, "mode length")
     theta_x = _angles(theta_x, "theta_x")
     theta_y = _angles(theta_y, "theta_y")
     if coefficients.waves is None or coefficients.wavenumber is None:
-        raise ValueError("coefficients lack emitted waves; use solve_coupling")
+        raise ValueError("mode.coupling lacks emitted waves; use solve_coupling")
     n = mode.fields.shape[-1]
     near = np.tensordot(coefficients.waves, mode.fields, axes=1)
     ax = _transform(theta_x, coefficients.wavenumber, length / n, n)
