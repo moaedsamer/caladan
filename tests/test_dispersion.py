@@ -26,14 +26,20 @@ class DispersionTests(unittest.TestCase):
         slope = -1.3
 
         def device(wavelength):
-            return slab(slope * (wavelength / target - 1))
+            d = wavelength / target - 1
+            return slab(slope * d + 10 * d**2)
 
         guide, ref = cal.solve_dispersive_bragg(device, (900e-9, 1080e-9))
         self.assertAlmostEqual(ref.omega / fixed.omega, 1, delta=1e-12)
         self.assertAlmostEqual(guide.layers[0].material.n, 3.5, delta=1e-12)
         # Reference: Adding the same dε everywhere adds k² dε to β² exactly.
         expected = fixed.group_index - slope / (2 * fixed.effective_index)
+        # Why: Three-point differences are exact for a quadratic up to rounding.
         self.assertAlmostEqual(ref.group_index, expected, delta=1e-9)
+        for bounds in ((target, 1080e-9), (900e-9, target)):
+            with self.subTest(bounds=bounds):
+                _, edge = cal.solve_dispersive_bragg(device, bounds)
+                self.assertAlmostEqual(edge.group_index, expected, delta=1e-9)
 
     def test_fixed_indices_and_bounds(self):
         fixed = cal.solve_bragg(slab(0))

@@ -7,6 +7,7 @@ import math
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import cache
 
 import numpy as np
 from scipy.constants import c
@@ -171,6 +172,7 @@ def solve_dispersive_bragg(
     if order is None:
         order = solve_bragg(structure_at((low + high) / 2)).order
 
+    @cache
     def mismatch(wavelength):
         ref = solve_bragg(structure_at(wavelength), mode=order)
         return math.tau * c / ref.omega - wavelength
@@ -190,13 +192,21 @@ def solve_dispersive_bragg(
     # Reference: Differentiate the TE eigenvalue β² with respect to k. The
     # Reference: material term in dβ/dk is -λ <∂ε/∂λ> / (2 n_eff).
     step = min(wavelength * 1e-5, (high - low) / 4)
-    left = max(low, wavelength - step)
-    right = min(high, wavelength + step)
-    before = structure_at(left)._averages()
-    after = structure_at(right)._averages()
-    derivative = sum(
-        f * (b - a).real for f, a, b in zip(ref.overlaps, before, after, strict=True)
-    ) / (right - left)
+    base = structure._averages()
+
+    def change(offset):
+        other = structure_at(wavelength + offset)._averages()
+        return sum(
+            f * (b - a).real for f, a, b in zip(ref.overlaps, base, other, strict=True)
+        )
+
+    if wavelength - step < low or wavelength + step > high:
+        # Why: A one-sided three-point stencil keeps second-order accuracy at a bound.
+        if wavelength + step > high:
+            step = -step
+        derivative = (4 * change(step) - change(2 * step)) / (2 * step)
+    else:
+        derivative = (change(step) - change(-step)) / (2 * step)
     group = ref.group_index - wavelength * derivative / (2 * ref.effective_index)
     _positive(group, "dispersive group index")
     return structure, replace(ref, group_index=group)
