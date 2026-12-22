@@ -1,40 +1,70 @@
 """Periodic optical structures for PCSEL modeling."""
 
 from .beam import FarField, solve_far_field
+from .carriers import CarrierMap, GainMedium, solve_carriers
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
 from .geometry import (
     Circle,
+    Ellipse,
     EquilateralTriangle,
     Lattice,
     Layer,
     Material,
+    Polygon,
     RightIsoscelesTriangle,
     Structure,
     liang_indices,
 )
-from .mode import BraggReference, TEMode, solve_bragg, solve_te
-from .periodic import PeriodicMode, solve_periodic
+from .lasing import (
+    LasingModes,
+    ThresholdGain,
+    solve_lasing,
+    solve_threshold_gain,
+)
+from .mode import BraggReference, TEMode, solve_bragg, solve_te, solve_te_modes
+from .output import LightCurrent, Linewidth, solve_light_current, solve_linewidth
+from .periodic import PeriodicMode, solve_periodic, track_modes
+from .stack import Incidence, StackResponse, solve_source, solve_stack
 
 __all__ = [
     "BraggReference",
+    "CarrierMap",
     "Circle",
     "Coupling",
+    "Ellipse",
     "EquilateralTriangle",
     "FarField",
     "FiniteMode",
+    "GainMedium",
+    "Incidence",
     "Lattice",
+    "LasingModes",
+    "LightCurrent",
+    "Linewidth",
     "Layer",
     "Material",
     "PeriodicMode",
+    "Polygon",
     "RightIsoscelesTriangle",
+    "StackResponse",
     "Structure",
     "TEMode",
+    "ThresholdGain",
     "liang_indices",
     "solve_bragg",
+    "solve_carriers",
     "solve_coupling",
     "solve_far_field",
     "solve_finite",
+    "solve_lasing",
+    "solve_light_current",
+    "solve_linewidth",
     "solve_periodic",
+    "solve_source",
+    "solve_stack",
     "solve_te",
+    "solve_te_modes",
+    "solve_threshold_gain",
+    "track_modes",
 ]

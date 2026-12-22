@@ -32,7 +32,7 @@ CUTOFF = {
 }
 
 
-def predict(shape, fraction, cutoff):
+def device(shape, fraction):
     a = 295e-9
     air = cal.Material("air", 1)
     host = cal.Material("GaAs", 3.57)
@@ -43,7 +43,7 @@ def predict(shape, fraction, cutoff):
         hole = cal.EquilateralTriangle(a * math.sqrt(4 * fraction / math.sqrt(3)), air)
     else:
         hole = cal.RightIsoscelesTriangle(a * math.sqrt(2 * fraction), air)
-    guide = cal.Structure(
+    return cal.Structure(
         cal.Lattice.square(a),
         [
             cal.Layer(host, 0.2 * a),
@@ -53,7 +53,12 @@ def predict(shape, fraction, cutoff):
         lower=clad,
         upper=clad,
     )
-    terms = cal.solve_coupling(guide, cutoff=cutoff)
+
+
+def predict(shape, fraction, cutoff):
+    a = 295e-9
+    guide = device(shape, fraction)
+    terms = cal.solve_coupling(guide, cutoff=cutoff, reflections=False)
     modes = cal.solve_periodic(terms, cal.solve_bragg(guide))
     for mode in modes[:2]:
         yield mode.label, mode.omega * a / (math.tau * c), mode.power_loss / 100

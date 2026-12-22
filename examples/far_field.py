@@ -40,7 +40,7 @@ def far_field(hole):
     target = LENGTH * (band.detuning - 1j * band.amplitude_loss)
     (mode,) = cal.solve_finite(terms, LENGTH, sections=28, target=target)
     theta = np.radians(np.linspace(-2, 2, 201))
-    return mode, cal.solve_far_field(terms, mode, theta, theta)
+    return mode, cal.solve_far_field(mode, theta, theta)
 
 
 def plot(beams, path):
