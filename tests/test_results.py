@@ -20,7 +20,7 @@ def results():
     bands = cal.solve_periodic(terms, reference)
     (mode,) = cal.solve_finite(terms, 70e-6, sections=4, target=-5)
     angles = np.linspace(-0.02, 0.02, 5)
-    beam = cal.solve_far_field(terms, mode, angles, angles)
+    beam = cal.solve_far_field(mode, angles, angles)
     return {
         "structure": guide,
         "te": cal.solve_te(guide, 1e-6),

@@ -111,8 +111,10 @@ class RecordedTests(unittest.TestCase):
                 self.assertLess(error(radius, branch), fan.PAPER_TOLERANCE)
         self.assertGreater(error(0.20, "singlet_minus"), fan.PAPER_TOLERANCE)
         # Why: Radiative loss breaks down long before frequency does.
-        fdtd, model = (
-            float(self.rows[source, setting, 0.20, "doublet_x"]["q"])
-            for source, setting in (("meep", 40), ("caladan", 15))
-        )
-        self.assertGreater(fdtd / model, 3)
+        for radius, low, high in ((0.05, 1.9, 2.2), (0.15, 1, 1.2), (0.20, 0.85, 1)):
+            fdtd, model = (
+                float(self.rows[source, setting, radius, "doublet_x"]["q"])
+                for source, setting in (("meep", 40), ("caladan", 15))
+            )
+            self.assertGreater(model / fdtd, low)
+            self.assertLess(model / fdtd, high)

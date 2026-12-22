@@ -6,6 +6,7 @@ import cmath
 import math
 from collections.abc import Iterable
 from dataclasses import KW_ONLY, dataclass
+from itertools import combinations
 from operator import index
 
 import numpy as np
@@ -134,7 +135,7 @@ class Lattice:
             u, v = reduced, u
 
 
-def _check_inclusion(inclusion: Circle | _Triangle) -> None:
+def _check_inclusion(inclusion: Circle | Ellipse | Polygon | _Triangle) -> None:
     if not isinstance(inclusion.material, Material):
         raise TypeError("material must be a Material")
     object.__setattr__(inclusion, "center", _vector(inclusion.center))
@@ -155,10 +156,235 @@ class Circle:
     def _overlaps(self, u: Vector, v: Vector) -> bool:
         return 2 * self.radius > math.hypot(*u)
 
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
+        return self.radius * _unit_circle() + self.center
+
     def _integral(self, gx: float, gy: float) -> float:
         x = self.radius * math.hypot(gx, gy)
         form = 1.0 if x == 0 else 2 * float(j1(x)) / x
         return math.pi * self.radius**2 * form
+
+
+@dataclass(frozen=True, slots=True)
+class Ellipse:
+    """Elliptical inclusion with semi-axes and center in metres.
+
+    angle turns the radius_x axis counterclockwise from +x, in radians.
+    """
+
+    radius_x: float
+    radius_y: float
+    material: Material
+    center: Vector = (0.0, 0.0)
+    angle: float = 0.0
+
+    def __post_init__(self) -> None:
+        _positive(self.radius_x, "radius_x")
+        _positive(self.radius_y, "radius_y")
+        if not math.isfinite(self.angle):
+            raise ValueError("angle must be finite")
+        _check_inclusion(self)
+
+    def _turn(self, x: float, y: float) -> Vector:
+        """Return components along the two axes."""
+        c, s = math.cos(self.angle), math.sin(self.angle)
+        return c * x + s * y, c * y - s * x
+
+    def _overlaps(self, u: Vector, v: Vector) -> bool:
+        # Why: Scaling the axes turns the ellipse into a unit circle.
+        scaled = []
+        for vector in (u, v):
+            x, y = self._turn(*vector)
+            scaled.append((x / self.radius_x, y / self.radius_y))
+        # Why: Rounding must not reject ellipses that only touch.
+        return math.hypot(*Lattice(*scaled)._reduced_basis()[0]) < 2 - 1e-12
+
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
+        c, s = math.cos(self.angle), math.sin(self.angle)
+        x, y = (_unit_circle() * (self.radius_x, self.radius_y)).T
+        return np.column_stack([c * x - s * y, s * x + c * y]) + self.center
+
+    def _integral(self, gx: float, gy: float) -> float:
+        x, y = self._turn(gx, gy)
+        x = math.hypot(self.radius_x * x, self.radius_y * y)
+        form = 1.0 if x == 0 else 2 * float(j1(x)) / x
+        return math.pi * self.radius_x * self.radius_y * form
+
+
+def _triangle_form(p: float, q: float) -> complex:
+    """Average exp(-i phase) over a triangle, relative to its centroid.
+
+    The phase is linear, with values 0, p and q at the corners.
+    """
+    lo, mid, hi = sorted((0.0, p, q))
+    span = hi - lo
+    if span < 1e-5:
+        # Why: Centroid removes the linear term. Remainder is O(span³).
+        return 1 - (p * p + q * q - p * q) / 36
+
+    def edge(a, b):
+        x = (b - a) / 2
+        sinc = math.sin(x) / x if x else 1.0
+        return cmath.rect(sinc, (p + q) / 3 - (a + b) / 2)
+
+    return 2j * (edge(mid, hi) - edge(lo, mid)) / span
+
+
+def _cross(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    return a[..., 0] * b[..., 1] - a[..., 1] * b[..., 0]
+
+
+def _translations(u: Vector, v: Vector, offset: Vector, reach: float):
+    """Yield every lattice vector t of a reduced basis with |offset + t| <= reach."""
+    length = math.hypot(*u)
+    height = (u[0] * v[1] - u[1] * v[0]) / length
+    slant = (u[0] * v[0] + u[1] * v[1]) / length
+    along = (u[0] * offset[0] + u[1] * offset[1]) / length
+    across = (u[0] * offset[1] - u[1] * offset[0]) / length
+    rows = sorted(((-reach - across) / height, (reach - across) / height))
+    for j in range(math.floor(rows[0]), math.ceil(rows[1]) + 1):
+        start = along + j * slant
+        low = math.floor((-reach - start) / length)
+        for i in range(low, math.ceil((reach - start) / length) + 1):
+            shift = (i * u[0] + j * v[0], i * u[1] + j * v[1])
+            if math.hypot(offset[0] + shift[0], offset[1] + shift[1]) <= reach:
+                yield shift
+
+
+def _enters(p: np.ndarray, q: np.ndarray) -> bool:
+    """Tell whether the boundary of polygon p enters the interior of q.
+
+    Contact within 1e-9 of the size of q does not count, except when p and q
+    have the same boundary.
+    """
+    start, along = p[:, None], (np.roll(p, -1, axis=0) - p)[:, None]
+    edge = np.roll(q, -1, axis=0) - q
+    turn = _cross(along, edge)
+    gap = q - start
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = _cross(gap, edge) / turn
+        s = _cross(gap, along) / turn
+    row, column = np.nonzero((t > 0) & (t < 1) & (s > -1e-9) & (s < 1 + 1e-9))
+    # Why: Between crossings a boundary piece lies inside or outside as a whole.
+    rows = np.concatenate([np.repeat(np.arange(len(p)), 2), row])
+    cuts = np.concatenate([np.tile([0.0, 1.0], len(p)), t[row, column]])
+    order = np.lexsort((cuts, rows))
+    rows, cuts = rows[order], cuts[order]
+    same = rows[1:] == rows[:-1]
+    middle = (cuts[1:] + cuts[:-1])[same, None] / 2
+    points = (p[rows[1:][same]] + middle * along[rows[1:][same], 0])[:, None]
+    above = q[:, 1] > points[..., 1]
+    crosses = above != np.roll(above, -1, axis=1)
+    side = _cross(edge, points - q)
+    # Why: A ray along +x leaves the interior after an odd number of crossings.
+    inside = np.sum(crosses & ((side > 0) == (edge[:, 1] > 0)), axis=1) % 2 == 1
+    squared = np.sum(edge**2, axis=1)
+    nearest = np.clip(np.sum((points - q) * edge, axis=-1) / squared, 0, 1)
+    offset = points - q - nearest[..., None] * edge
+    distance = np.min(np.hypot(offset[..., 0], offset[..., 1]), axis=1)
+    clear = distance > 1e-9 * np.max(np.ptp(q, axis=0))
+    return bool(np.any(inside & clear) or not np.any(clear))
+
+
+@dataclass(frozen=True, slots=True)
+class Polygon:
+    """Simple polygon with vertices in metres, given relative to center.
+
+    List the vertices in order around the boundary, in either direction. A traced
+    outline with N vertices approaches a smooth hole with an error of order 1/N^2.
+    """
+
+    vertices: tuple[Vector, ...]
+    material: Material
+    center: Vector = (0.0, 0.0)
+
+    def __post_init__(self) -> None:
+        vertices = tuple(_vector(vertex) for vertex in self.vertices)
+        if len(vertices) < 3:
+            raise ValueError("a polygon needs at least three vertices")
+        object.__setattr__(self, "vertices", vertices)
+        _check_inclusion(self)
+        p = np.array(vertices)
+        edges = np.roll(p, -1, axis=0) - p
+        size = np.max(np.ptp(p, axis=0))
+        if np.min(np.hypot(*edges.T)) <= 1e-9 * size:
+            raise ValueError(
+                "neighboring vertices must differ; do not repeat the first at the end"
+            )
+        if _self_intersects(p):
+            raise ValueError("polygon edges must not cross or touch each other")
+
+    def _overlaps(self, u: Vector, v: Vector) -> bool:
+        p = np.array(self.vertices)
+        reach = 2 * np.max(np.hypot(*(p - p.mean(axis=0)).T))
+        # Why: A copy at -t overlaps when the copy at t does, so half of them suffice.
+        return any(
+            _enters(p, p + t)
+            for t in _translations(u, v, (0.0, 0.0), reach)
+            if t > (0.0, 0.0)
+        )
+
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
+        return np.array(self.vertices) + self.center
+
+    def _integral(self, gx: float, gy: float) -> complex:
+        total = 0j
+        x0, y0 = self.vertices[0]
+        for (x1, y1), (x2, y2) in zip(
+            self.vertices[1:], self.vertices[2:], strict=False
+        ):
+            area = ((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)) / 2
+            p = gx * (x1 - x0) + gy * (y1 - y0)
+            q = gx * (x2 - x0) + gy * (y2 - y0)
+            phase = gx * x0 + gy * y0 + (p + q) / 3
+            total += area * _triangle_form(p, q) * cmath.exp(-1j * phase)
+        return total if self._area() > 0 else -total
+
+    def _area(self) -> float:
+        """Signed area, positive for a counterclockwise outline."""
+        p = np.array(self.vertices)
+        p = p - p[0]
+        return float(np.sum(_cross(p, np.roll(p, -1, axis=0)))) / 2
+
+
+def _self_intersects(p: np.ndarray) -> bool:
+    """Tell whether two edges of a closed outline meet away from a shared vertex."""
+    n = len(p)
+    ends = np.roll(p, -1, axis=0)
+    edge = ends - p
+    size = np.max(np.ptp(p, axis=0))
+    # Why: Consecutive edges share a vertex and meet again only by turning back.
+    following = np.roll(edge, -1, axis=0)
+    back = np.sum(edge * following, axis=1) < 0
+    lengths = np.hypot(*edge.T) * np.hypot(*following.T)
+    if np.any(back & (abs(_cross(edge, following)) <= 1e-12 * lengths)):
+        return True
+    i, j = np.triu_indices(n, 2)
+    apart = ~((i == 0) & (j == n - 1))
+    i, j = i[apart], j[apart]
+    if not len(i):
+        return False
+
+    def distance(point, k):
+        along = np.sum((point - p[k]) * edge[k], axis=1) / np.sum(edge[k] ** 2, axis=1)
+        offset = point - p[k] - np.clip(along, 0, 1)[:, None] * edge[k]
+        return np.hypot(*offset.T)
+
+    crossing = (_cross(edge[i], p[j] - p[i]) * _cross(edge[i], ends[j] - p[i]) < 0) & (
+        _cross(edge[j], p[i] - p[j]) * _cross(edge[j], ends[i] - p[j]) < 0
+    )
+    touching = np.minimum.reduce(
+        [
+            distance(p[j], i),
+            distance(ends[j], i),
+            distance(p[i], j),
+            distance(ends[i], j),
+        ]
+    )
+    return bool(np.any(crossing | (touching <= 1e-9 * size)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,20 +411,14 @@ class _Triangle:
 
     def _integral(self, gx: float, gy: float) -> complex:
         width, offset = self._shape()
-        area = width * self.side / 2
         p, q = gx * width + gy * offset, gy * self.side
-        lo, mid, hi = sorted((0.0, p, q))
-        span = hi - lo
-        if span < 1e-5:
-            # Why: Centroid removes the linear term. Remainder is O(span³).
-            return area * (1 - (p * p + q * q - p * q) / 36)
+        return width * self.side / 2 * _triangle_form(p, q)
 
-        def edge(a, b):
-            x = (b - a) / 2
-            sinc = math.sin(x) / x if x else 1.0
-            return cmath.rect(sinc, (p + q) / 3 - (a + b) / 2)
-
-        return area * 2j * (edge(mid, hi) - edge(lo, mid)) / span
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
+        width, offset = self._shape()
+        corners = np.array([(0, 0), (width, offset), (0, self.side)])
+        return corners - corners.mean(axis=0) + self.center
 
 
 class EquilateralTriangle(_Triangle):
@@ -219,26 +439,76 @@ class RightIsoscelesTriangle(_Triangle):
         return self.side, 0.0
 
 
+Hole = Circle | Ellipse | EquilateralTriangle | RightIsoscelesTriangle | Polygon
+
+
+def _unit_circle() -> np.ndarray:
+    angles = math.tau * np.arange(360) / 360
+    return np.column_stack([np.cos(angles), np.sin(angles)])
+
+
+def _collide(a: Hole, b: Hole, u: Vector, v: Vector) -> bool:
+    """Tell whether a overlaps b or a periodic copy of b."""
+    round_holes = isinstance(a, Circle) and isinstance(b, Circle)
+    p, q = a.outline(), b.outline()
+    # Why: The vertices of a polygon can lie far from its center.
+    middles = p.mean(axis=0), q.mean(axis=0)
+    offset = tuple(middles[1] - middles[0])
+    if round_holes:
+        reach = a.radius + b.radius
+    else:
+        reach = sum(
+            np.max(np.hypot(*(outline - middle).T))
+            for outline, middle in zip((p, q), middles, strict=True)
+        )
+    for t in _translations(u, v, offset, reach):
+        if round_holes:
+            distance = math.hypot(offset[0] + t[0], offset[1] + t[1])
+            if distance < reach * (1 - 1e-9):
+                return True
+        elif _enters(p, q + t) or _enters(q + t, p):
+            return True
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class Layer:
-    """Finite layer with optional pattern and gain-region designation."""
+    """Finite layer with optional pattern and gain-region designation.
+
+    pattern is one hole or a sequence of holes in the same unit cell. Holes may
+    touch but not overlap. Curved holes are checked against other shapes as
+    polygons with 360 vertices.
+    """
 
     material: Material
     thickness: float
     _: KW_ONLY
-    pattern: Circle | EquilateralTriangle | RightIsoscelesTriangle | None = None
+    pattern: Hole | tuple[Hole, ...] | None = None
     active: bool = False
 
     def __post_init__(self) -> None:
         _positive(self.thickness, "thickness")
         if not isinstance(self.material, Material):
             raise TypeError("material must be a Material")
-        if self.pattern is not None and not isinstance(
-            self.pattern, (Circle, EquilateralTriangle, RightIsoscelesTriangle)
-        ):
-            raise TypeError("pattern must be a circle, triangle or None")
+        if self.pattern is not None and not isinstance(self.pattern, Hole):
+            if not isinstance(self.pattern, Iterable):
+                raise TypeError("pattern must be a hole, a sequence of holes or None")
+            object.__setattr__(self, "pattern", tuple(self.pattern))
+            if not self.pattern:
+                raise ValueError("pattern must hold at least one hole")
+        if not all(isinstance(hole, Hole) for hole in self.holes):
+            raise TypeError(
+                "pattern must be a circle, ellipse, triangle, polygon or None"
+            )
         if not isinstance(self.active, bool):
             raise TypeError("active must be a boolean")
+
+    @property
+    def holes(self) -> tuple[Hole, ...]:
+        """The holes of the pattern, empty for a uniform layer."""
+        if self.pattern is None:
+            return ()
+        return self.pattern if isinstance(self.pattern, tuple) else (self.pattern,)
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -271,8 +541,10 @@ class Structure:
         for layer in stack:
             if not isinstance(layer, Layer):
                 raise TypeError("each layer must be a Layer")
-            if layer.pattern is not None and layer.pattern._overlaps(u, v):
+            if any(hole._overlaps(u, v) for hole in layer.holes):
                 raise ValueError("pattern overlaps a periodic copy")
+            if any(_collide(a, b, u, v) for a, b in combinations(layer.holes, 2)):
+                raise ValueError("holes of the pattern overlap")
         object.__setattr__(self, "lattice", lattice)
         object.__setattr__(self, "_layers", stack)
 
@@ -311,13 +583,11 @@ class Structure:
         film = self._layers[layer]
         background = film.material.epsilon
         value = background if m == n == 0 else 0j
-        hole = film.pattern
-        if hole is None:
-            return value
-
         b1, b2 = self.lattice.b1, self.lattice.b2
         gx, gy = m * b1[0] + n * b2[0], m * b1[1] + n * b2[1]
-        integral = hole._integral(gx, gy)
-        phase = -(gx * hole.center[0] + gy * hole.center[1])
-        contrast = hole.material.epsilon - background
-        return value + contrast * (integral / self.lattice.area) * cmath.exp(1j * phase)
+        for hole in film.holes:
+            integral = hole._integral(gx, gy)
+            phase = -(gx * hole.center[0] + gy * hole.center[1])
+            contrast = hole.material.epsilon - background
+            value += contrast * (integral / self.lattice.area) * cmath.exp(1j * phase)
+        return value

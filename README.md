@@ -8,10 +8,10 @@ Caladan is a Python library for modeling photonic crystal surface-emitting laser
 
 ## What it computes
 
-- Fourier coefficients of relative permittivity for circular and triangular holes on any 2D lattice
-- The fundamental bound TE mode and its overlap with each layer
+- Fourier coefficients of relative permittivity for circular, elliptical, triangular and polygonal holes on any 2D lattice
+- The guided TE mode that lases and its overlap with each layer
 - Direct, radiative and higher-order four-wave coupling on a square lattice
-- Modes and threshold losses of infinite and finite square cavities
+- Modes and threshold losses of infinite, square and rectangular cavities
 - Far fields with polarization and divergence
 
 Gain dynamics are planned.
@@ -30,7 +30,7 @@ python -m pip install .
 
 ## Example
 
-Find the band-edge modes of a slab with triangular air holes, then the threshold power loss of a 70 µm cavity.
+Find the lasing mode of a 70 µm cavity with triangular air holes and its threshold power loss.
 
 ```python
 import caladan as cal
@@ -46,14 +46,13 @@ structure = cal.Structure(
     upper=algaas,
 )
 
-terms = cal.solve_coupling(structure)
-band, *_ = cal.solve_periodic(terms, cal.solve_bragg(structure))
-
-length = 70e-6
-target = length * (band.detuning - 1j * band.amplitude_loss)
-(mode,) = cal.solve_finite(terms, length, sections=28, target=target)
-print(f"threshold power loss {mode.power_loss / 100:.1f} /cm")
+result = cal.solve_lasing(cal.solve_coupling(structure), length=70e-6)
+print(f"threshold power loss {result.modes[0].power_loss / 100:.1f} /cm")
 ```
+
+Check a structure by eye with [`examples/draw_structure.py`](examples/draw_structure.py):
+
+![Layer stack and unit cell of the Liang 2012 device](docs/images/structure.png)
 
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
 
@@ -63,6 +62,7 @@ More scripts are in [`examples/`](examples). Each function's docstring gives its
 - Fields vary as exp(−iωt), so a positive imaginary index means loss.
 - Coupled waves are ordered Rx, Sx, Ry, Sy.
 - Finite-cavity eigenvalues are (δ − iα)L, where α is an amplitude loss. Gain is normally quoted for power, so compare it with `mode.power_loss`, which is 2α.
+- `solve_finite` also finds modes that vary too fast for the model, and they can have the lowest loss. `mode.resolved` tells them apart, and `solve_lasing` leaves them out.
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
 - Results can be pickled. Those that hold arrays compare by identity. Compare their arrays with NumPy.
 
@@ -74,10 +74,14 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 |---|---|---|
 | [Liang 2011](benchmarks/liang_2011) | Band-edge frequency and radiation loss | All 18 fill-factor points agree within reading error. The cutoff sweep has a small unexplained frequency offset. |
 | [Liang 2012](benchmarks/liang_2012) | Finite-cavity thresholds and beams | Modes A and B agree within 0.01 on the paper's grid. Modes C and D do not. |
-| [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.004 up to r/a = 0.15. Radiative Q is up to 3.4 times too low. |
+| [Wenzel 2025](benchmarks/wenzel_2025) | Coupling matrices, threshold gain and current | Every matrix entry of two devices agrees within 2% of the largest one. Threshold gain agrees within 2% and current within 3%. |
+| [Zhang 2026](benchmarks/size_scaling) | Loss against cavity size | Edge and surface losses follow the paper's L⁻³ and L⁻² laws, with the prefactors that the band curvature predicts. |
+| [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.004 up to r/a = 0.15. Radiative Q is within 20% for r/a of 0.15 and 0.2, and up to 2.1 times too high for smaller holes. |
+| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is 1.1 to 2.1 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
+| [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 
-Caladan is suited to low-contrast semiconductor PCSELs. Do not rely on its radiative loss for high-contrast slabs in air.
+Caladan is suited to low-contrast semiconductor PCSELs. Its radiative loss can be off by a factor of two for deeply etched air holes, so check it with a full-wave solver before relying on absolute numbers.
 
 ## Contributing
 

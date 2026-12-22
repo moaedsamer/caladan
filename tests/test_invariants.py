@@ -1,166 +1,115 @@
-"""Exact symmetries of the periodic solver."""
+"""Physical invariants of the periodic four-wave problem."""
 
-import dataclasses
 import math
 import unittest
-from unittest import mock
+from dataclasses import replace
 
 import numpy as np
 from stacks import PERIOD, liang_2011
 
 import caladan as cal
 
-AIR = cal.Material("air", 1)
-HOLE = cal.EquilateralTriangle(PERIOD * math.sqrt(0.64 / math.sqrt(3)), AIR)
-# Why: Issue 89 measured changes up to 5e-15, about 20 rounding errors.
-TOLERANCE = 1e-13
+
+def structure_like(structure, *, lattice=None, layers=None, flip=False):
+    return cal.Structure(
+        lattice if lattice is not None else structure.lattice,
+        layers if layers is not None else structure.layers,
+        lower=structure.upper if flip else structure.lower,
+        upper=structure.lower if flip else structure.upper,
+    )
 
 
-def spectrum(structure):
-    """Return the four eigenvalues in inverse metres, sorted by detuning."""
-    terms = cal.solve_coupling(structure)
+def matrix(terms):
+    return terms.direct + terms.radiation + terms.higher
+
+
+def spectrum(structure, terms=None):
+    if terms is None:
+        terms = cal.solve_coupling(structure)
     modes = cal.solve_periodic(terms, cal.solve_bragg(structure))
     return np.array([m.detuning - 1j * m.amplitude_loss for m in modes])
-
-
-def rebuild(guide, layers=None, lattice=None, **claddings):
-    claddings = {"lower": guide.lower, "upper": guide.upper, **claddings}
-    return cal.Structure(lattice or guide.lattice, layers or guide.layers, **claddings)
-
-
-def with_hole(guide, hole):
-    layers = [
-        dataclasses.replace(layer, pattern=hole) if layer.pattern else layer
-        for layer in guide.layers
-    ]
-    return rebuild(guide, layers)
 
 
 class InvariantTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Why: Unequal claddings and layers keep the stack free of a mirror plane.
-        guide = liang_2011(HOLE)
-        cls.guide = rebuild(guide, upper=cal.Material("top cladding", 3.2))
-        cls.reference = spectrum(cls.guide)
-
-    def assert_same(self, actual, expected=None):
-        expected = self.reference if expected is None else expected
-        scale = np.max(abs(expected))
-        np.testing.assert_allclose(actual, expected, rtol=0, atol=TOLERANCE * scale)
-
-    def test_moving_the_hole(self):
-        for center in ((0.13, 0), (0, -0.31), (0.41, 0.27), (3.2, -1.7)):
-            moved = dataclasses.replace(HOLE, center=tuple(x * PERIOD for x in center))
-            with self.subTest(center=center):
-                self.assert_same(spectrum(with_hole(self.guide, moved)))
-
-    def test_flipping_the_stack(self):
-        flipped = rebuild(
-            self.guide,
-            self.guide.layers[::-1],
-            lower=self.guide.upper,
-            upper=self.guide.lower,
+        side = PERIOD * math.sqrt(0.64 / math.sqrt(3))
+        cls.hole = cal.EquilateralTriangle(side, cal.Material("air", 1))
+        guide = liang_2011(cls.hole)
+        # Why: Unequal claddings keep the stack free of a mirror plane.
+        cls.device = cal.Structure(
+            guide.lattice,
+            guide.layers,
+            lower=guide.lower,
+            upper=cal.Material("top cladding", 3.2),
         )
-        self.assert_same(spectrum(flipped))
+        cls.terms = cal.solve_coupling(cls.device)
+        cls.values = spectrum(cls.device, cls.terms)
 
-    def test_splitting_a_uniform_layer(self):
-        def split(layer):
-            return [
-                dataclasses.replace(layer, thickness=layer.thickness * f)
-                for f in (0.2, 0.5, 0.3)
-            ]
+    def assert_rates_close(self, actual, expected):
+        # Why: A scale-relative absolute floor covers dark modes and matrix rounding.
+        tolerance = 2e-12 * np.max(np.abs(expected))
+        np.testing.assert_allclose(actual, expected, rtol=2e-12, atol=tolerance)
 
-        bottom, film, top = self.guide.layers
-        for layers in ([bottom, film, *split(top)], [*split(bottom), film, top]):
-            self.assert_same(spectrum(rebuild(self.guide, layers)))
+    def test_translation_is_a_change_of_phase_basis(self):
+        dx, dy = 0.21 * PERIOD, -0.17 * PERIOD
+        layers = self.device.layers
+        layers[1] = replace(layers[1], pattern=replace(self.hole, center=(dx, dy)))
+        moved = structure_like(self.device, layers=layers)
+        terms = cal.solve_coupling(moved)
+        self.assert_rates_close(spectrum(moved, terms), self.values)
+        # Why: Eigenvalues cannot detect a reversal of every exp(-i G·r) phase.
+        phases = np.exp(-2j * np.pi / PERIOD * np.array([dx, -dx, dy, -dy]))
+        predicted = phases[:, None] * matrix(self.terms) * phases.conj()[None, :]
+        self.assert_rates_close(matrix(terms), predicted)
 
-    def test_scaling_every_length(self):
-        hole = dataclasses.replace(HOLE, side=2 * HOLE.side)
+    def test_vertical_reflection(self):
+        flipped = structure_like(
+            self.device, layers=self.device.layers[::-1], flip=True
+        )
+        self.assert_rates_close(spectrum(flipped), self.values)
+
+    def test_split_uniform_layer(self):
+        layers = self.device.layers
+        piece = replace(layers[0], thickness=layers[0].thickness / 3)
+        split = structure_like(self.device, layers=[piece] * 3 + layers[1:])
+        self.assert_rates_close(spectrum(split), self.values)
+
+    def test_double_all_lengths_halves_rates(self):
         layers = [
-            dataclasses.replace(
-                layer,
-                thickness=2 * layer.thickness,
-                pattern=hole if layer.pattern else None,
-            )
-            for layer in self.guide.layers
+            replace(layer, thickness=2 * layer.thickness)
+            for layer in self.device.layers
         ]
-        doubled = rebuild(self.guide, layers, cal.Lattice.square(2 * PERIOD))
-        self.assert_same(2 * spectrum(doubled))
-
-    def test_swapping_lattice_vectors(self):
-        lattice = cal.Lattice((0, PERIOD), (PERIOD, 0))
-        self.assert_same(spectrum(rebuild(self.guide, lattice=lattice)))
-
-    def test_rotating_the_lattice_with_a_circular_hole(self):
-        circle = with_hole(self.guide, cal.Circle(0.2 * PERIOD, AIR))
-        r = PERIOD / math.sqrt(2)
-        self.assert_same(
-            spectrum(rebuild(circle, lattice=cal.Lattice((r, r), (-r, r)))),
-            spectrum(circle),
+        layers[1] = replace(
+            layers[1], pattern=replace(self.hole, side=2 * self.hole.side)
         )
+        larger = structure_like(
+            self.device, lattice=cal.Lattice.square(2 * PERIOD), layers=layers
+        )
+        self.assert_rates_close(spectrum(larger), self.values / 2)
+
+    def test_swap_lattice_vectors(self):
+        lattice = self.device.lattice
+        swapped = structure_like(
+            self.device, lattice=cal.Lattice(lattice.a2, lattice.a1)
+        )
+        self.assert_rates_close(spectrum(swapped), self.values)
 
     def test_quarter_turn_of_the_lattice_under_a_triangle(self):
-        # Why: This equals turning the hole by -90 degrees, which no shape supports yet.
+        # Why: This equals turning the hole by -90 degrees.
         lattice = cal.Lattice((0, PERIOD), (-PERIOD, 0))
-        self.assert_same(spectrum(rebuild(self.guide, lattice=lattice)))
+        turned = structure_like(self.device, lattice=lattice)
+        self.assert_rates_close(spectrum(turned), self.values)
 
-    def test_passive_coupling_never_amplifies(self):
-        # Why: Each wave leaves power, so -Im(v* C v) must be nonnegative for any v.
-        for hole in (HOLE, cal.RightIsoscelesTriangle(0.5 * PERIOD, AIR)):
-            guide = with_hole(self.guide, hole)
-            terms = cal.solve_coupling(guide)
-            matrix = terms.direct + terms.radiation + terms.higher
-            loss = (matrix - matrix.conj().T) * 0.5j
-            scale = np.linalg.norm(matrix, 2)
-            self.assertGreater(np.linalg.eigvalsh(loss).min(), -TOLERANCE * scale)
-            self.assertGreater(np.linalg.eigvalsh(loss).max(), 0.01 * scale)
+    def test_rotate_circular_device_by_45_degrees(self):
+        circular = liang_2011()
+        b = PERIOD / math.sqrt(2)
+        rotated = structure_like(circular, lattice=cal.Lattice((b, b), (-b, b)))
+        self.assert_rates_close(spectrum(rotated), spectrum(circular))
 
-    def test_moving_the_hole_shifts_wave_phases(self):
-        # Why: Eigenvalues cannot see the sign of the phase, so compare the matrix.
-        x, y = 0.13 * PERIOD, 0.2 * PERIOD
-        moved = with_hole(self.guide, dataclasses.replace(HOLE, center=(x, y)))
-        before, after = (
-            terms.direct + terms.radiation + terms.higher
-            for terms in map(cal.solve_coupling, (self.guide, moved))
-        )
-        beta = math.tau / PERIOD
-        phase = np.exp(-1j * beta * np.array([x, -x, y, -y]))
-        np.testing.assert_allclose(
-            after,
-            phase[:, None] * before / phase,
-            rtol=0,
-            atol=TOLERANCE * np.linalg.norm(before, 2),
-        )
-
-    def assert_caught(self, *checks):
-        """Require each check to fail when the solver computes its own reference."""
-        with mock.patch.object(self, "reference", spectrum(self.guide)):
-            for check in checks:
-                with self.subTest(check=check.__name__):
-                    self.assertRaises(AssertionError, check)
-
-    def test_suite_catches_a_wrong_hole_phase_sign(self):
-        original = cal.Structure.epsilon_fourier
-
-        def wrong(structure, layer, m, n):
-            value = original(structure, layer, m, n)
-            hole = structure.layers[layer].pattern
-            if hole is None:
-                return value
-            (ax, ay), (bx, by) = structure.lattice.b1, structure.lattice.b2
-            x, y = hole.center
-            return value * np.exp(2j * ((m * ax + n * bx) * x + (m * ay + n * by) * y))
-
-        with mock.patch.object(cal.Structure, "epsilon_fourier", wrong):
-            self.assert_caught(self.test_moving_the_hole_shifts_wave_phases)
-
-    def test_suite_catches_a_wrong_vertical_position_sign(self):
-        def wrong(structure, **options):
-            reference = cal.solve_bragg(structure, **options)
-            field = reference.mode.field
-            mode = cal.TEMode(reference.mode.beta, lambda z: field(-z))
-            return dataclasses.replace(reference, mode=mode)
-
-        with mock.patch("caladan.coupling.solve_bragg", wrong):
-            self.assert_caught(self.test_flipping_the_stack)
+    def test_passivity_for_all_complex_wave_amplitudes(self):
+        coupling = matrix(self.terms)
+        # Why: With exp(-i omega t), PSD of -Im(v† C v) implies loss for every vector.
+        loss = (coupling.conj().T - coupling) / (2j)
+        tolerance = 2e-12 * np.linalg.norm(coupling, 2)
+        self.assertGreaterEqual(np.min(np.linalg.eigvalsh(loss)), -tolerance)

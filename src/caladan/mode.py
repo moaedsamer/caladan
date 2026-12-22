@@ -1,16 +1,20 @@
 """Bound TE modes of the cell-averaged, lossless guide."""
 
+from __future__ import annotations
+
+import cmath
 import math
-from bisect import bisect_right
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+import numpy as np
 from scipy.constants import c
-from scipy.integrate import quad
 from scipy.linalg import eigh_tridiagonal
 from scipy.optimize import brentq
+from scipy.special import roots_legendre
 
-from .geometry import Structure, _positive
+from .geometry import Structure, _integer, _positive
 
 
 def _basis(q: float, x: float) -> tuple[float, float]:
@@ -21,6 +25,13 @@ def _basis(q: float, x: float) -> tuple[float, float]:
     if q > 0:
         return math.sin(h * x) / h, math.cos(h * x)
     return math.sinh(h * x) / h, math.cosh(h * x)
+
+
+def _sine(q, x):
+    """Array form of the solution returned by _basis."""
+    h = np.sqrt(abs(q))
+    ratio = np.where(q > 0, np.sin(h * x), np.sinh(h * x)) / np.where(q == 0, 1, h)
+    return np.where(q == 0, x, ratio)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,47 +49,68 @@ class _Profile:
     lower_decay: float
     upper_decay: float
 
-    def __call__(self, z: float) -> float:
-        if math.isnan(z):
+    def __call__(self, z):
+        """Return the field at each height, with the shape of z."""
+        z = np.asarray(z, dtype=float)
+        if np.isnan(z).any():
             raise ValueError("z cannot be NaN")
-        k, nodes, amplitudes = self.k, self.nodes, self.amplitudes
-        if z < 0:
-            return amplitudes[0] * math.exp(self.lower_decay * z)
-        if z >= nodes[-1]:
-            return amplitudes[-1] * math.exp(-self.upper_decay * (z - nodes[-1]))
-        i = bisect_right(nodes, z) - 1
-        q = self.curvatures[i]
-        left = _basis(q, k * (nodes[i + 1] - z))[0]
-        right = _basis(q, k * (z - nodes[i]))[0]
-        return (amplitudes[i] * left + amplitudes[i + 1] * right) / _basis(
-            q, k * (nodes[i + 1] - nodes[i])
-        )[0]
+        nodes = np.array(self.nodes)
+        amplitudes = np.array(self.amplitudes)
+        inside = np.clip(z, 0, nodes[-1])
+        i = np.clip(np.searchsorted(nodes, inside, "right") - 1, 0, len(nodes) - 2)
+        q = np.array(self.curvatures)[i]
+        start, stop = nodes[i], nodes[i + 1]
+        film = (
+            amplitudes[i] * _sine(q, self.k * (stop - inside))
+            + amplitudes[i + 1] * _sine(q, self.k * (inside - start))
+        ) / _sine(q, self.k * (stop - start))
+        below = np.exp(self.lower_decay * np.minimum(z, 0))
+        above = np.exp(-self.upper_decay * np.maximum(z - nodes[-1], 0))
+        field = film * below * above
+        return field if field.ndim else float(field)
 
 
 @dataclass(frozen=True, slots=True)
 class TEMode:
-    """Propagation constant (rad/m) and unit-power field at height z (m)."""
+    """Propagation constant (rad/m) and unit-power field at height z (m).
+
+    field accepts a number or an array of any shape.
+    """
 
     beta: float
-    field: Callable[[float], float]
+    field: Callable
 
 
-def solve_te(structure: Structure, wavelength: float) -> TEMode:
-    """Find the nodeless TE mode at vacuum wavelength in metres.
+def solve_te_modes(structure: Structure, wavelength: float) -> tuple[TEMode, ...]:
+    """Find every bound TE mode at vacuum wavelength in metres, fundamental first.
 
-    Require real positive averaged permittivities and both claddings.
-    Raise ValueError if there is no bound mode. The real field has
+    Require both claddings and averaged permittivities with a positive real part.
+    An imaginary part up to 0.1 is allowed and does not affect the result.
+    Raise ValueError if there is no bound mode. Each real field has
     integral of its square over all z equal to one (Liang 2011, Eqs. 15, 22).
+    TM modes are not checked.
     """
     _positive(wavelength, "wavelength")
     k = math.tau / wavelength
-    mode, _ = _normalize(_match(structure, lambda s: k))
-    return mode
+    matches = _Guide.build(structure, lambda s: k).matches()
+    return tuple(_normalize(match)[0] for match in matches)
+
+
+def solve_te(structure: Structure, wavelength: float) -> TEMode:
+    """Find the fundamental TE mode. See solve_te_modes for the assumptions."""
+    return solve_te_modes(structure, wavelength)[0]
 
 
 @dataclass(frozen=True, slots=True)
 class BraggReference:
-    """Angular frequency (rad/s), effective index and beta error (rad/m)."""
+    """Angular frequency (rad/s), effective index and beta error (rad/m).
+
+    guided holds the effective index of every bound TE mode of the guide,
+    fundamental first, each at its own Bragg frequency. order is the position of
+    this mode in that list. absorption_loss is the power attenuation in inverse
+    metres from the imaginary permittivity of every medium, weighted by overlaps.
+    It is negative for net gain. First order in the absorption.
+    """
 
     omega: float
     effective_index: float
@@ -87,10 +119,27 @@ class BraggReference:
     overlaps: tuple[float, ...]
     active_overlap: float
     patterned_overlap: float
+    guided: tuple[float, ...]
+    order: int
+    absorption_loss: float
 
 
-def solve_bragg(structure: Structure) -> BraggReference:
-    """Find the fundamental TE reference for a square lattice of period a."""
+def solve_bragg(structure: Structure, *, mode: int | None = None) -> BraggReference:
+    """Find the TE reference of the laser mode for a square lattice of period a.
+
+    By default this is the lowest-order mode whose overlap with the active layers
+    is at least a third of the largest. Without active layers, the patterned
+    layers decide. Raise ValueError if this mode misses the patterned layer. Warn
+    if the guide binds more than one TE mode, because the others can also lase or
+    take power. The warning also names modes with more than a tenth of the
+    overlap that decides. mode selects a mode by its order, 0 for the
+    fundamental, without these checks. TM modes are not checked.
+    """
+    return _solve_bragg(structure, mode, stacklevel=3)
+
+
+def _solve_bragg(structure, mode, stacklevel):
+    """Solve as solve_bragg and warn at stacklevel, counted from here."""
     u, v = structure.lattice.a1, structure.lattice.a2
     a = math.hypot(*u)
     if (
@@ -99,120 +148,204 @@ def solve_bragg(structure: Structure) -> BraggReference:
     ):
         raise ValueError("Bragg reference requires a square lattice")
     target = math.tau / a
-    k = _match(structure, lambda s: target / math.sqrt(s)).k
-    mode, overlaps = _normalize(_match(structure, lambda s: k))
-    films = list(zip(structure.layers, overlaps[1:-1], strict=True))
-    active = sum(f for layer, f in films if layer.active)
-    patterned = sum(f for layer, f in films if layer.pattern is not None)
+    matches = _Guide.build(structure, lambda s: target / math.sqrt(s)).matches()
+    guided = tuple(math.sqrt(match.s) for match in matches)
+
+    def shares(overlaps):
+        films = list(zip(structure.layers, overlaps[1:-1], strict=True))
+        active = sum(f for layer, f in films if layer.active)
+        return active, sum(f for layer, f in films if layer.pattern is not None)
+
+    candidates = [shares(_normalize(match)[1]) for match in matches]
+    if mode is None:
+        order = _laser_mode(candidates, guided, stacklevel + 1)
+        if candidates[order][1] < 1e-3 and any(
+            layer.pattern is not None for layer in structure.layers
+        ):
+            raise ValueError(f"guided TE mode {order} misses the patterned layer")
+    else:
+        order = _integer(mode, "mode", 0, len(matches) - 1)
+    k = matches[order].k
+    fixed = _Guide.build(structure, lambda s: k).matches()
+    field, overlaps = _normalize(fixed[order])
     return BraggReference(
-        c * k, mode.beta / k, mode.beta - target, mode, overlaps, active, patterned
+        c * k,
+        field.beta / k,
+        field.beta - target,
+        field,
+        overlaps,
+        *shares(overlaps),
+        guided,
+        order,
+        k**2 / field.beta * _imaginary(structure, overlaps),
     )
+
+
+def _imaginary(structure, overlaps) -> float:
+    """Average the imaginary relative permittivity over the mode."""
+    values = [
+        structure.epsilon_at(-math.inf),
+        *(structure.epsilon_fourier(i, 0, 0) for i in range(len(structure.layers))),
+        structure.epsilon_at(math.inf),
+    ]
+    return sum(f * v.imag for f, v in zip(overlaps, values, strict=True))
+
+
+def _laser_mode(candidates, guided, stacklevel):
+    """Choose a mode from its (active, patterned) overlaps and warn about others."""
+    if len(guided) == 1:
+        return 0
+    by_active = any(active for active, _ in candidates)
+    weights = [active if by_active else patterned for active, patterned in candidates]
+    order = next(j for j, w in enumerate(weights) if w >= max(weights) / 3)
+    message = (
+        f"the guide binds {len(guided)} TE modes with effective indices "
+        f"{', '.join(f'{n:.4f}' for n in guided)}; using mode {order}"
+    )
+    rivals = [j for j, w in enumerate(weights) if w > weights[order] / 10]
+    if len(rivals) > 1:
+        message += (
+            f"; modes {', '.join(map(str, rivals))} have comparable overlaps with the "
+            f"{'active' if by_active else 'patterned'} layers "
+            f"({', '.join(f'{weights[j]:.3g}' for j in rivals)}), so the laser mode is "
+            "uncertain"
+        )
+    warnings.warn(message, stacklevel=stacklevel)
+    return order
+
+
+@dataclass(frozen=True, slots=True)
+class _Guide:
+    """Averaged guide on a grid of uniform segments, for k = wavenumber(s).
+
+    ends[i] and ends[i + 1] bound the segments of layer i.
+    """
+
+    wavenumber: Callable[[float], float]
+    lower: float
+    upper: float
+    peak: float
+    nodes: list[float]
+    eps: list[float]
+    ends: list[int]
+
+    @classmethod
+    def build(cls, structure: Structure, wavenumber: Callable[[float], float]):
+        layers = structure.layers
+        values = [
+            structure.epsilon_at(-math.inf),
+            *(structure.epsilon_fourier(i, 0, 0) for i in range(len(layers))),
+            structure.epsilon_at(math.inf),
+        ]
+        if not all(cmath.isfinite(v) and v.real > 0 for v in values):
+            raise ValueError("TE modes require positive real relative permittivity")
+        # Why: A few metal holes leave the average positive, but they repel the light.
+        holes = [hole for layer in layers for hole in layer.holes]
+        if any(hole.material.epsilon.real <= 0 for hole in holes):
+            raise ValueError("holes filled with metal are not supported")
+        # Why: Against exact complex slabs, first-order loss is then within 0.7%. In
+        # Why: a guide so thin that it barely binds, the error can reach 7%.
+        if any(abs(v.imag) > 0.1 for v in values):
+            raise ValueError(
+                "absorption is too strong for a first-order treatment; the imaginary "
+                "part of the averaged relative permittivity must stay below 0.1"
+            )
+        lower, *films, upper = [v.real for v in values]
+        cutoff = max(lower, upper)
+        peak = max(films)
+        if peak <= cutoff:
+            raise ValueError("no bound TE mode")
+
+        # Why: k is constant or beta / sqrt(s), so it is largest at cutoff.
+        k = wavenumber(cutoff)
+        # Why: Short segments avoid sine poles and hyperbolic overflow.
+        nodes = [0.0]
+        eps = []
+        ends = [0]
+        for film, layer in zip(films, layers, strict=True):
+            start = nodes[-1]
+            phase = k * layer.thickness * math.sqrt(max(peak - film, film - cutoff))
+            count = max(1, math.ceil(phase / (math.pi / 2)))
+            for j in range(1, count + 1):
+                nodes.append(start + layer.thickness * (j / count))
+                eps.append(film)
+            ends.append(len(eps))
+        return cls(wavenumber, lower, upper, peak, nodes, eps, ends)
+
+    def matching(self, s: float, order: int):
+        """Return one slope mismatch at s = (beta/k)^2 and its vector.
+
+        A zero eigenvalue enforces slope continuity at every node.
+        """
+        k = self.wavenumber(s)
+        diagonal = [math.sqrt(s - self.lower)]
+        off = []
+        for i, e in enumerate(self.eps):
+            y, dy = _basis(e - s, k * (self.nodes[i + 1] - self.nodes[i]))
+            diagonal[-1] += dy / y
+            diagonal.append(dy / y)
+            off.append(-1 / y)
+        diagonal[-1] += math.sqrt(s - self.upper)
+        return eigh_tridiagonal(diagonal, off, select="i", select_range=(order, order))
+
+    def matches(self) -> list[_Match]:
+        """Solve for every bound mode, fundamental first."""
+        cutoff = max(self.lower, self.upper)
+        found = []
+        for order in range(len(self.nodes)):
+
+            def residual(s: float, order: int = order) -> float:
+                return float(self.matching(s, order)[0][0])
+
+            # Why: Eigenvalues rise with s, so only those below zero here are bound.
+            if residual(cutoff) >= 0:
+                break
+            s = brentq(residual, cutoff, self.peak, xtol=1e-15)
+            # Why: A mode at cutoff has no decaying tail that rounding can resolve.
+            if s <= cutoff:
+                break
+            vector = self.matching(s, order)[1][:, 0]
+            # Why: The fundamental has no node, so negative samples are rounding errors.
+            amplitudes = abs(vector) if order == 0 else vector
+            found.append(_Match(self, s, self.wavenumber(s), amplitudes.tolist()))
+        if not found:
+            raise ValueError("no bound TE mode")
+        return found
 
 
 @dataclass(frozen=True, slots=True)
 class _Match:
-    """Nodeless solution at s = (beta/k)^2 on a grid of uniform segments.
+    """Bound mode of a guide, with unnormalized field values at its nodes."""
 
-    ends[i] and ends[i + 1] bound the segments of layer i. amplitudes are the
-    unnormalized field values at nodes.
-    """
-
+    guide: _Guide
     s: float
     k: float
-    lower: float
-    upper: float
-    nodes: list[float]
-    eps: list[float]
-    ends: list[int]
     amplitudes: list[float]
-
-
-def _match(structure: Structure, wavenumber: Callable[[float], float]) -> _Match:
-    """Match the lowest TE mode, with vacuum wavenumber k = wavenumber(s)."""
-    layers = structure.layers
-    values = [
-        structure.epsilon_at(-math.inf),
-        *(structure.epsilon_fourier(i, 0, 0) for i in range(len(layers))),
-        structure.epsilon_at(math.inf),
-    ]
-    if any(v.imag or not math.isfinite(v.real) or v.real <= 0 for v in values):
-        raise ValueError("TE modes require real positive relative permittivity")
-    lower, *films, upper = [v.real for v in values]
-    cutoff = max(lower, upper)
-    peak = max(films)
-    if peak <= cutoff:
-        raise ValueError("no bound TE mode")
-
-    # Why: k is constant or beta / sqrt(s), so it is largest at cutoff.
-    k = wavenumber(cutoff)
-    # Why: Short segments avoid sine poles and hyperbolic overflow.
-    nodes = [0.0]
-    eps = []
-    ends = [0]
-    for film, layer in zip(films, layers, strict=True):
-        start = nodes[-1]
-        phase = k * layer.thickness * math.sqrt(max(peak - film, film - cutoff))
-        count = max(1, math.ceil(phase / (math.pi / 2)))
-        for j in range(1, count + 1):
-            nodes.append(start + layer.thickness * (j / count))
-            eps.append(film)
-        ends.append(len(eps))
-    widths = [b - a for a, b in zip(nodes[:-1], nodes[1:], strict=True)]
-
-    def matching(s: float):
-        # Why: A zero eigenvalue enforces slope continuity for s = (beta/k)^2.
-        k = wavenumber(s)
-        diagonal = [math.sqrt(s - lower)]
-        off = []
-        for e, d in zip(eps, widths, strict=True):
-            y, dy = _basis(e - s, k * d)
-            diagonal[-1] += dy / y
-            diagonal.append(dy / y)
-            off.append(-1 / y)
-        diagonal[-1] += math.sqrt(s - upper)
-        return eigh_tridiagonal(diagonal, off, select="i", select_range=(0, 0))
-
-    # Why: The lowest eigenvector has one sign and its eigenvalue crosses zero last.
-    def residual(s: float) -> float:
-        return float(matching(s)[0][0])
-
-    if residual(cutoff) >= 0:
-        raise ValueError("no bound TE mode")
-    s = brentq(residual, cutoff, peak, xtol=1e-15)
-    if s <= cutoff:
-        raise ValueError("no numerically resolved bound TE mode")
-    amplitudes = abs(matching(s)[1][:, 0]).tolist()
-    return _Match(s, wavenumber(s), lower, upper, nodes, eps, ends, amplitudes)
 
 
 def _normalize(match: _Match) -> tuple[TEMode, tuple[float, ...]]:
     """Return the unit-power mode and the power fraction of each medium."""
-    s, k, nodes = match.s, match.k, match.nodes
-    bottom_decay = k * math.sqrt(s - match.lower)
-    top_decay = k * math.sqrt(s - match.upper)
+    guide, s, k = match.guide, match.s, match.k
+    nodes = guide.nodes
+    bottom_decay = k * math.sqrt(s - guide.lower)
+    top_decay = k * math.sqrt(s - guide.upper)
     profile = _Profile(
         k,
         tuple(nodes),
-        tuple(e - s for e in match.eps),
+        tuple(e - s for e in guide.eps),
         tuple(match.amplitudes),
         bottom_decay,
         top_decay,
     )
 
+    # Why: Segments span at most a quarter period, where 16 nodes are exact to rounding.
+    points, weights = roots_legendre(16)
+    starts, widths = np.array(nodes[:-1]), np.diff(nodes)
+    samples = profile(starts[:, None] + widths[:, None] * (points + 1) / 2)
+    segments = (samples**2 @ weights) * widths / 2
     powers = [profile.amplitudes[0] ** 2 / (2 * bottom_decay)]
-    for start, stop in zip(match.ends[:-1], match.ends[1:], strict=True):
-        powers.append(
-            sum(
-                quad(
-                    lambda z: profile(z) ** 2,
-                    nodes[i],
-                    nodes[i + 1],
-                    epsabs=0,
-                    epsrel=1e-12,
-                )[0]
-                for i in range(start, stop)
-            )
-        )
+    for start, stop in zip(guide.ends[:-1], guide.ends[1:], strict=True):
+        powers.append(float(segments[start:stop].sum()))
     powers.append(profile.amplitudes[-1] ** 2 / (2 * top_decay))
     power = sum(powers)
     norm = math.sqrt(power)

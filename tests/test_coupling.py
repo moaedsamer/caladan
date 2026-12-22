@@ -1,5 +1,6 @@
 import math
 import unittest
+import warnings
 
 import numpy as np
 from scipy.constants import c
@@ -20,6 +21,13 @@ def slab(shift=0, index=1, thickness=200e-9):
 
 
 class CouplingTests(unittest.TestCase):
+    def setUp(self):
+        # Why: These slabs bind several modes, and the tests use the fundamental.
+        catcher = warnings.catch_warnings()
+        catcher.__enter__()
+        self.addCleanup(catcher.__exit__, None, None, None)
+        warnings.filterwarnings("ignore", "the guide binds", UserWarning)
+
     def test_direct_symmetric_slab(self):
         guide = slab(300e-9 / 8)
         ref = cal.solve_bragg(guide)
@@ -79,7 +87,7 @@ class CouplingTests(unittest.TestCase):
         x = beta * 50e-9
         harmonic = -math.pi / 12 * 2 * j1(x) / x
         expected = -(k**4) * (harmonic * transform) ** 2 / (4 * beta * q)
-        actual = cal.solve_coupling(guide).radiation[0, 0].imag
+        actual = cal.solve_coupling(guide, reflections=False).radiation[0, 0].imag
         self.assertAlmostEqual(actual, expected, delta=abs(expected) * 1e-10)
 
     def test_invalid_order(self):

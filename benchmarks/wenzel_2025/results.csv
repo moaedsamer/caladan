@@ -1,0 +1,127 @@
+feature,setting,quantity,paper_real,paper_imag,caladan_real,caladan_imag
+air,,effective index,3.3280,0.0000,3.3281,0.0000
+air,,confinement,0.0140,0.0000,0.0139,0.0000
+air,,absorption,0.7500,0.0000,0.7477,0.0000
+air,default,Rx from Rx,776.0000,-206.0000,761.3573,-206.0750
+air,default,Rx from Sx,-604.0000,-768.0000,-604.1971,-757.2825
+air,default,Rx from Ry,245.0000,-0.0000,244.6301,0.0000
+air,default,Rx from Sy,286.0000,47.0000,287.5791,46.2176
+air,default,Sx from Rx,-197.0000,704.0000,-197.0209,693.4458
+air,default,Sx from Sx,776.0000,-206.0000,761.3573,-206.0750
+air,default,Sx from Ry,286.0000,-47.0000,287.5791,-46.2176
+air,default,Sx from Sy,245.0000,-0.0000,244.6301,-0.0000
+air,default,Ry from Rx,245.0000,-0.0000,244.6301,-0.0000
+air,default,Ry from Sx,286.0000,47.0000,287.5791,46.2176
+air,default,Ry from Ry,774.0000,-207.0000,761.3573,-206.0750
+air,default,Ry from Sy,-605.0000,-773.0000,-604.1971,-757.2825
+air,default,Sy from Rx,286.0000,-47.0000,287.5791,-46.2176
+air,default,Sy from Sx,245.0000,-0.0000,244.6301,0.0000
+air,default,Sy from Ry,-197.0000,711.0000,-197.0209,693.4458
+air,default,Sy from Sy,774.0000,-207.0000,761.3573,-206.0750
+air,default,eigenvalue A,-501.9734,-72.2726,-505.0178,-73.8315
+air,default,eigenvalue B,321.3150,-9.8819,320.3346,-9.6805
+air,default,eigenvalue C,1561.9320,-340.7078,1538.4721,-338.3184
+air,default,eigenvalue D,1718.7264,-403.1376,1691.6402,-402.4694
+air,cutoff 14,Rx from Rx,776.0000,-206.0000,704.6280,-206.0750
+air,cutoff 14,Rx from Sx,-604.0000,-768.0000,-595.1538,-757.3297
+air,cutoff 14,Rx from Ry,245.0000,-0.0000,248.3807,0.0000
+air,cutoff 14,Rx from Sy,286.0000,47.0000,267.2202,46.1824
+air,cutoff 14,Sx from Rx,-197.0000,704.0000,-187.9777,693.4930
+air,cutoff 14,Sx from Sx,776.0000,-206.0000,704.6280,-206.0750
+air,cutoff 14,Sx from Ry,286.0000,-47.0000,267.2202,-46.1824
+air,cutoff 14,Sx from Sy,245.0000,-0.0000,248.3807,-0.0000
+air,cutoff 14,Ry from Rx,245.0000,-0.0000,248.3807,-0.0000
+air,cutoff 14,Ry from Sx,286.0000,47.0000,267.2202,46.1824
+air,cutoff 14,Ry from Ry,774.0000,-207.0000,704.6280,-206.0750
+air,cutoff 14,Ry from Sy,-605.0000,-773.0000,-595.1538,-757.3297
+air,cutoff 14,Sy from Rx,286.0000,-47.0000,267.2202,-46.1824
+air,cutoff 14,Sy from Sx,245.0000,-0.0000,248.3807,0.0000
+air,cutoff 14,Sy from Ry,-197.0000,711.0000,-187.9777,693.4930
+air,cutoff 14,Sy from Sy,774.0000,-207.0000,704.6280,-206.0750
+air,cutoff 14,eigenvalue A,-501.9734,-72.2726,-546.4010,-70.3744
+air,cutoff 14,eigenvalue B,321.3150,-9.8819,265.6039,-10.6820
+air,cutoff 14,eigenvalue C,1561.9320,-340.7078,1458.8956,-341.7755
+air,cutoff 14,eigenvalue D,1718.7264,-403.1376,1640.4135,-401.4679
+air,no reflections,Rx from Rx,776.0000,-206.0000,770.5166,-178.2566
+air,no reflections,Rx from Sx,-604.0000,-768.0000,-576.0845,-759.5074
+air,no reflections,Rx from Ry,245.0000,-0.0000,242.8898,-0.0000
+air,no reflections,Rx from Sy,286.0000,47.0000,287.3306,45.8507
+air,no reflections,Sx from Rx,-197.0000,704.0000,-223.8737,704.2882
+air,no reflections,Sx from Sx,776.0000,-206.0000,770.5166,-178.2566
+air,no reflections,Sx from Ry,286.0000,-47.0000,287.3306,-45.8507
+air,no reflections,Sx from Sy,245.0000,-0.0000,242.8898,0.0000
+air,no reflections,Ry from Rx,245.0000,-0.0000,242.8898,0.0000
+air,no reflections,Ry from Sx,286.0000,47.0000,287.3306,45.8507
+air,no reflections,Ry from Ry,774.0000,-207.0000,770.5166,-178.2566
+air,no reflections,Ry from Sy,-605.0000,-773.0000,-576.0845,-759.5074
+air,no reflections,Sy from Rx,286.0000,-47.0000,287.3306,-45.8507
+air,no reflections,Sy from Sx,245.0000,-0.0000,242.8898,-0.0000
+air,no reflections,Sy from Ry,-197.0000,711.0000,-223.8737,704.2882
+air,no reflections,Sy from Sy,774.0000,-207.0000,770.5166,-178.2566
+air,no reflections,eigenvalue A,-501.9734,-72.2726,-501.2863,-63.5828
+air,no reflections,eigenvalue B,321.3150,-9.8819,320.2873,-8.4352
+air,no reflections,eigenvalue C,1561.9320,-340.7078,1556.5399,-292.9303
+air,no reflections,eigenvalue D,1718.7264,-403.1376,1706.5256,-348.0779
+InGaP,,effective index,3.3740,0.0000,3.3739,0.0000
+InGaP,,confinement,0.0099,0.0000,0.0099,0.0000
+InGaP,,absorption,1.8500,0.0000,1.8552,0.0000
+InGaP,default,Rx from Rx,50.0000,-14.0000,49.0984,-14.4488
+InGaP,default,Rx from Sx,-330.0000,147.0000,-329.5747,148.4820
+InGaP,default,Rx from Ry,10.0000,-0.0000,10.3146,0.0000
+InGaP,default,Rx from Sy,27.0000,9.0000,26.8732,9.2958
+InGaP,default,Sx from Rx,-306.0000,-133.0000,-304.8536,-133.5176
+InGaP,default,Sx from Sx,50.0000,-14.0000,49.0984,-14.4488
+InGaP,default,Sx from Ry,27.0000,-9.0000,26.8732,-9.2958
+InGaP,default,Sx from Sy,10.0000,-0.0000,10.3146,-0.0000
+InGaP,default,Ry from Rx,10.0000,-0.0000,10.3146,0.0000
+InGaP,default,Ry from Sx,27.0000,9.0000,26.8732,9.2958
+InGaP,default,Ry from Ry,50.0000,-14.0000,49.0984,-14.4488
+InGaP,default,Ry from Sy,-330.0000,147.0000,-329.5747,148.4820
+InGaP,default,Sy from Rx,27.0000,-9.0000,26.8732,-9.2958
+InGaP,default,Sy from Sx,10.0000,-0.0000,10.3146,0.0000
+InGaP,default,Sy from Ry,-306.0000,-132.0000,-304.8536,-133.5176
+InGaP,default,Sy from Sy,50.0000,-14.0000,49.0984,-14.4488
+InGaP,default,eigenvalue A,-328.6867,-11.4722,-329.3737,-11.8776
+InGaP,default,eigenvalue B,-266.5157,-13.0045,-267.2041,-13.4854
+InGaP,default,eigenvalue C,386.5172,-14.9968,386.0302,-15.4121
+InGaP,default,eigenvalue D,408.6853,-16.5265,406.9412,-17.0199
+InGaP,cutoff 14,Rx from Rx,50.0000,-14.0000,45.5984,-14.4488
+InGaP,cutoff 14,Rx from Sx,-330.0000,147.0000,-328.9054,148.4887
+InGaP,cutoff 14,Rx from Ry,10.0000,-0.0000,10.5453,0.0000
+InGaP,cutoff 14,Rx from Sy,27.0000,9.0000,25.6195,9.2956
+InGaP,cutoff 14,Sx from Rx,-306.0000,-133.0000,-304.1843,-133.5243
+InGaP,cutoff 14,Sx from Sx,50.0000,-14.0000,45.5984,-14.4488
+InGaP,cutoff 14,Sx from Ry,27.0000,-9.0000,25.6195,-9.2956
+InGaP,cutoff 14,Sx from Sy,10.0000,-0.0000,10.5453,-0.0000
+InGaP,cutoff 14,Ry from Rx,10.0000,-0.0000,10.5453,0.0000
+InGaP,cutoff 14,Ry from Sx,27.0000,9.0000,25.6195,9.2956
+InGaP,cutoff 14,Ry from Ry,50.0000,-14.0000,45.5984,-14.4488
+InGaP,cutoff 14,Ry from Sy,-330.0000,147.0000,-328.9054,148.4887
+InGaP,cutoff 14,Sy from Rx,27.0000,-9.0000,25.6195,-9.2956
+InGaP,cutoff 14,Sy from Sx,10.0000,-0.0000,10.5453,-0.0000
+InGaP,cutoff 14,Sy from Ry,-306.0000,-132.0000,-304.1843,-133.5243
+InGaP,cutoff 14,Sy from Sy,50.0000,-14.0000,45.5984,-14.4488
+InGaP,cutoff 14,eigenvalue A,-328.6867,-11.4722,-331.3100,-11.9045
+InGaP,cutoff 14,eigenvalue B,-266.5157,-13.0045,-270.9960,-13.4738
+InGaP,cutoff 14,eigenvalue C,386.5172,-14.9968,383.2835,-15.4237
+InGaP,cutoff 14,eigenvalue D,408.6853,-16.5265,401.4162,-16.9930
+InGaP,no reflections,Rx from Rx,50.0000,-14.0000,49.0266,-13.1813
+InGaP,no reflections,Rx from Sx,-330.0000,147.0000,-328.4077,147.9686
+InGaP,no reflections,Rx from Ry,10.0000,-0.0000,10.2700,-0.0000
+InGaP,no reflections,Rx from Sy,27.0000,9.0000,26.8493,9.2694
+InGaP,no reflections,Sx from Rx,-306.0000,-133.0000,-305.8551,-134.3169
+InGaP,no reflections,Sx from Sx,50.0000,-14.0000,49.0266,-13.1813
+InGaP,no reflections,Sx from Ry,27.0000,-9.0000,26.8493,-9.2694
+InGaP,no reflections,Sx from Sy,10.0000,-0.0000,10.2700,0.0000
+InGaP,no reflections,Ry from Rx,10.0000,-0.0000,10.2700,0.0000
+InGaP,no reflections,Ry from Sx,27.0000,9.0000,26.8493,9.2694
+InGaP,no reflections,Ry from Ry,50.0000,-14.0000,49.0266,-13.1813
+InGaP,no reflections,Ry from Sy,-330.0000,147.0000,-328.4077,147.9686
+InGaP,no reflections,Sy from Rx,27.0000,-9.0000,26.8493,-9.2694
+InGaP,no reflections,Sy from Sx,10.0000,-0.0000,10.2700,-0.0000
+InGaP,no reflections,Sy from Ry,-306.0000,-132.0000,-305.8551,-134.3169
+InGaP,no reflections,Sy from Sy,50.0000,-14.0000,49.0266,-13.1813
+InGaP,no reflections,eigenvalue A,-328.6867,-11.4722,-329.4078,-10.8429
+InGaP,no reflections,eigenvalue B,-266.5157,-13.0045,-267.3753,-12.3079
+InGaP,no reflections,eigenvalue C,386.5172,-14.9968,385.9685,-14.0548
+InGaP,no reflections,eigenvalue D,408.6853,-16.5265,406.9210,-15.5198
