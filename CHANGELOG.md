@@ -43,6 +43,7 @@
 - `benchmarks/wenzel_2025` compares the guided mode, both coupling matrices, threshold gain, current, efficiency and linewidth with Wenzel et al. (2025).
 - `solve_light_current` gives output power against current for one mode with uniform carriers. See `examples/light_current.py`.
 - `solve_linewidth` gives the intrinsic linewidth of a mode with its effective Henry factor, and `FiniteMode.petermann` the Petermann factor.
+- `solve_finite` and `solve_lasing` accept maps of local `detuning` and `loss`, for electrodes smaller than the cavity and gradients. See `examples/electrode.py`.
 
 ### Changed
 

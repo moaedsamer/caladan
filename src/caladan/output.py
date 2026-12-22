@@ -45,6 +45,8 @@ def _threshold(structure, reference, mode, medium) -> tuple[float, float]:
     """Return the confinement and the carrier density that balances every loss."""
     if any(x.active and x.material.n.imag < 0 for x in structure.layers):
         raise ValueError("active layers must not have gain, because medium adds it")
+    if np.any(np.imag(mode.shift) > 0):
+        raise ValueError("the loss map must not have gain, because medium adds it")
     passive = solve_threshold_gain(structure, reference, mode)
 
     def excess(density):
@@ -76,8 +78,9 @@ def solve_light_current(
     """Balance injection, recombination and stimulated emission in one mode.
 
     current is a value or an array in amperes. injection_efficiency is the share of
-    it that reaches the active layers. They all have the same uniform density, which
-    stays at its threshold value once the mode lases.
+    it that reaches the active layers. They all have the same uniform density over
+    the whole cavity, also if the mode was solved with a loss map. It stays at its
+    threshold value once the mode lases.
 
     The model leaves out spatial hole burning, diffusion, heating, other modes and
     the change of the mode with the carriers. Give the structure without the gain of

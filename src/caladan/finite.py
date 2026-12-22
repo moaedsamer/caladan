@@ -24,7 +24,8 @@ class FiniteMode:
     length is the side of a square in metres, or the sides of a rectangle along x
     and y. L in the value is scale, which is their geometric mean. coupling is the
     one solved, so later steps cannot mix two devices. Components are Rx, Sx, Ry,
-    Sy. Each array uses [y, x] indexing.
+    Sy. Each array uses [y, x] indexing. shift is the map of detuning − i·loss/2 in
+    inverse metres that was added to the uniform cavity.
     """
 
     value: complex
@@ -33,6 +34,7 @@ class FiniteMode:
     residual: float
     length: float | tuple[float, float]
     coupling: Coupling
+    shift: complex | np.ndarray = 0.0
 
     @property
     def sides(self) -> tuple[float, float]:
@@ -113,9 +115,12 @@ class FiniteMode:
     def absorption_loss(self) -> float:
         """Power absorbed in the layers, in inverse metres. Negative for net gain.
 
-        This includes emitted light that the layers absorb on its way out.
+        This includes emitted light that the layers absorb on its way out, and the
+        loss map.
         """
-        return self._work(self.coupling.total) - self.surface_loss
+        power = np.sum(abs(self.fields) ** 2, axis=0)
+        local = -2 * np.sum(np.imag(self.shift) * power) / np.sum(power)
+        return float(self._work(self.coupling.total) + local) - self.surface_loss
 
     def _emitted(self, matrix: np.ndarray | None) -> float:
         if matrix is None:
@@ -416,6 +421,34 @@ def _faces(waves: np.ndarray, edges: np.ndarray) -> tuple[np.ndarray, ...]:
     )
 
 
+def _shift(detuning, loss, nx: int, ny: int) -> np.ndarray:
+    """Return detuning − i·loss/2 averaged over each cell."""
+    result = np.zeros((ny, nx), dtype=complex)
+    for name, value, factor in (("detuning", detuning, 1), ("loss", loss, -0.5j)):
+        value = np.asarray(value)
+        if value.ndim not in (0, 2) or not value.size or np.iscomplexobj(value):
+            raise ValueError(f"{name} must be a real number or a map [y, x]")
+        if not np.isfinite(value).all():
+            raise ValueError(f"{name} must be finite")
+        if value.ndim:
+            rows, columns = (
+                _rebin(*n) for n in zip(value.shape, (ny, nx), strict=True)
+            )
+            value = rows @ value @ columns.T
+        result += factor * value
+    return result
+
+
+def _rebin(old: int, new: int) -> np.ndarray:
+    """Return the share of each old cell in each new one along one side."""
+    if old == new:
+        return np.eye(old)
+    starts, ends = np.arange(new)[:, None] * old / new, np.arange(old)
+    covered = np.minimum(starts + old / new, ends + 1) - np.maximum(starts, ends)
+    shares = np.maximum(covered, 0)
+    return shares / shares.sum(axis=1, keepdims=True)
+
+
 def solve_finite(
     coefficients: Coupling,
     length: float | tuple[float, float],
@@ -424,6 +457,8 @@ def solve_finite(
     target: complex,
     count: int = 1,
     reflectivity: complex | tuple[complex, ...] = 0,
+    detuning=0.0,
+    loss=0.0,
 ) -> tuple[FiniteMode, ...]:
     """Find count modes nearest dimensionless target on a cavity of side length (m).
 
@@ -439,6 +474,11 @@ def solve_finite(
     for the left, right, lower and upper one. It is the ratio of the incoming to the
     outgoing wave at the edge, so its phase includes where the edge cuts the lattice.
     The angle of the light and its polarization are not considered.
+
+    detuning and loss are the local shift of the Bragg detuning and the local power
+    loss, both in inverse metres. Negative loss is gain. Each is a number or a map
+    [y, x] that covers the cavity with equal cells. The map can be finer than the
+    sections, for example to draw a round electrode, because it is averaged over them.
 
     Repeated calls return the same fields. The phase of a mode makes its overlap
     with a fixed smooth reference real and positive, so it varies smoothly with
@@ -464,7 +504,9 @@ def solve_finite(
     identity = sparse.eye(4 * cells)
     average = (identity + upstream) * 0.5
     slopes = sparse.diags(_slopes(sides, nx, ny))
+    shift = _shift(detuning, loss, nx, ny)
     coupling = sparse.kron(_scale(sides) * matrix, sparse.eye(cells), format="csr")
+    coupling += sparse.diags(_scale(sides) * np.tile(shift.ravel(), 4))
     operator = coupling @ average - 1j * slopes @ (identity - upstream)
 
     # Why: On an eigenvalue, one root of the inverse dwarfs the others and hides them.
@@ -483,5 +525,7 @@ def solve_finite(
         inside = average @ v
         faces = _faces(v.reshape(4, ny, nx), edges)
         fields = inside.reshape(4, ny, nx)
-        modes.append(FiniteMode(value, faces, fields, residual, size, coefficients))
+        modes.append(
+            FiniteMode(value, faces, fields, residual, size, coefficients, shift)
+        )
     return tuple(modes)

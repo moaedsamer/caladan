@@ -18,6 +18,7 @@ from .finite import (
     _lengths,
     _scale,
     _sections,
+    _shift,
     _slopes,
     _upstream,
     solve_finite,
@@ -91,7 +92,7 @@ def solve_threshold_gain(
     return ThresholdGain(mode.power_loss, mode.power_loss / confinement, confinement)
 
 
-def _spectrum(coupling: Coupling, length, edges) -> list[FiniteMode]:
+def _spectrum(coupling: Coupling, length, edges, shift) -> list[FiniteMode]:
     """Return every mode on the coarse grid."""
     n = COARSE
     # Why: With lossless mirrors, a mode that alternates from face to face has an
@@ -101,6 +102,7 @@ def _spectrum(coupling: Coupling, length, edges) -> list[FiniteMode]:
     identity = np.eye(4 * n * n)
     slopes = _slopes(_lengths(length), n, n)[:, None]
     operator = np.kron(_scale(length) * coupling.total, np.eye(n * n)).astype(complex)
+    operator += np.diag(_scale(length) * np.tile(shift.ravel(), 4))
     # Reference: Liang 2012 Eqs. 21-22, solved for the cell averages.
     operator -= 2j * slopes * solve(identity + upstream, identity - upstream)
     values, vectors = eig(operator)
@@ -113,6 +115,7 @@ def _spectrum(coupling: Coupling, length, edges) -> list[FiniteMode]:
             0.0,
             length,
             coupling,
+            shift,
         )
         for value, v, f in zip(values, vectors.T, faces.T, strict=True)
     ]
@@ -150,6 +153,8 @@ def solve_lasing(
     count: int = 2,
     sections: int | tuple[int, int] = 28,
     reflectivity: complex | tuple[complex, ...] = 0,
+    detuning=0.0,
+    loss=0.0,
 ) -> LasingModes:
     """Find the count resolved modes with the lowest loss on a finite cavity.
 
@@ -157,7 +162,8 @@ def solve_lasing(
     sections likewise. The full spectrum on a grid of 14 × 14 sections locates every
     candidate, so no target is needed. Each is then solved with the given number of
     sections, at least 20. Modes that FiniteMode.resolved rejects are left out.
-    reflectivity describes the edges as in solve_finite. Raise RuntimeError if a
+    reflectivity describes the edges, and detuning and loss the local shifts, as in
+    solve_finite. Raise RuntimeError if a
     mode cannot be followed from one grid to the other.
 
     Between band-edge modes and cell-to-cell modes lies a gradual series, so the
@@ -167,11 +173,12 @@ def solve_lasing(
     count = _integer(count, "count", 2, 20)
     finest = _sections(sections, 20)
     edges = _edges(reflectivity)
+    shift = _shift(detuning, loss, COARSE, COARSE)
     # Why: The coarse grid makes a valid mode look rougher, so only the size of the
     # Why: dropped detuning can rule it out here, with room for the grid error.
     spectrum = [
         m
-        for m in _spectrum(coupling, length, edges)
+        for m in _spectrum(coupling, length, edges, shift)
         if m.roughness < 1.2 and m.dropped_detuning < 0.35 * m._allowance
     ]
     spectrum.sort(key=lambda m: m.power_loss)
@@ -181,7 +188,9 @@ def solve_lasing(
         # Why: Refinement changes losses by a few percent and can reorder modes.
         if len(found) >= count:
             last = found[count - 1]
-            if start.power_loss > last.power_loss + 0.2 * last._allowance:
+            # Why: The coarse grid blurs a loss map, so its share is uncertain too.
+            scale = last._allowance + abs(last.absorption_loss)
+            if start.power_loss > last.power_loss + 0.2 * scale:
                 break
         for mode in solve_finite(
             coupling,
@@ -190,6 +199,8 @@ def solve_lasing(
             target=start.value,
             count=4,
             reflectivity=tuple(edges),
+            detuning=detuning,
+            loss=loss,
         ):
             if mode.resolved and _is_new(mode, found):
                 found.append(mode)
