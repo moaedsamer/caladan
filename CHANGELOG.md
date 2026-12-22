@@ -16,6 +16,7 @@
 - Include higher-order scattering in four-wave coupling with an adjustable square cutoff.
 - Compute separate direct and radiative four-wave coupling matrices in inverse metres.
 - Calculate complex Fourier coefficients for equilateral and right isosceles triangles and convert Liang harmonic indices.
+- Solve for the Bragg wavelength and group index with wavelength-dependent materials via `solve_dispersive_bragg`.
 - Find the square-lattice Bragg frequency, effective index and layer overlaps of the fundamental TE mode.
 - Solve for the fundamental bound TE propagation constant and normalized field at a fixed vacuum wavelength.
 - Sample the averaged vertical permittivity profile with optional semi-infinite upper and lower claddings.
