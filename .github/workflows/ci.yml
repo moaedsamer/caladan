@@ -3,9 +3,15 @@ name: CI
 on:
   pull_request:
   merge_group:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: "1"
+  PYTHONUTF8: "1"
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
@@ -28,13 +34,27 @@ jobs:
       - run: ruff format --check .
 
   test:
-    name: Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    name: Python ${{ matrix.python }}${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
+        pins: [""]
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: ubuntu-latest
+            python: "3.10"
+            label: ", oldest dependencies"
+            # Keep in step with the minimum versions in pyproject.toml.
+            pins: numpy==1.21.2 scipy==1.10.0
+          - os: macos-latest
+            python: "3.14"
+            label: ", macOS"
+          - os: windows-latest
+            python: "3.14"
+            label: ", Windows"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,16 +62,41 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install .
+      - run: python -m pip install . ${{ matrix.pins }}
       - run: python -m unittest discover -s tests -v
+
+  package:
+    name: Built package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install build twine
+      # Builds the source archive, then the wheel from that archive.
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - run: python -m pip install dist/*.whl
+      - name: Test the wheel outside the source tree
+        run: |
+          mkdir "$RUNNER_TEMP/check"
+          cp -r tests benchmarks examples tools README.md "$RUNNER_TEMP/check"
+          cd "$RUNNER_TEMP/check"
+          python -c "import caladan; print(caladan.__file__); assert 'site-packages' in caladan.__file__"
+          python -m unittest discover -s tests -v
 
   required:
     name: PR checks
     if: always()
-    needs: [lint, test]
+    needs: [lint, test, package]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - run: |
           test "${{ needs.lint.result }}" = success
           test "${{ needs.test.result }}" = success
+          test "${{ needs.package.result }}" = success
