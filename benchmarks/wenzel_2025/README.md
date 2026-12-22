@@ -1,10 +1,13 @@
-# Wenzel et al. (2025): guided mode and coupling matrices
+# Wenzel et al. (2025): coupling matrices and thresholds
 
 Caladan against [IEEE JQE 61(1), 2025](https://arxiv.org/pdf/2402.11246), which prints a full layer table and the 4 × 4 coupling matrices of two devices, with triangular air holes and InGaP features in GaAs. `layers.csv` holds Table I and `matrices.csv` Table IV.
 
 ```sh
 python -m benchmarks.wenzel_2025.run
+python -m benchmarks.wenzel_2025.thresholds
 ```
+
+## Coupling
 
 | | Air, paper | Air, Caladan | InGaP, paper | InGaP, Caladan |
 |---|---:|---:|---:|---:|
@@ -25,3 +28,23 @@ python -m benchmarks.wenzel_2025.run
 The paper uses exp(+iωt), so its matrices are conjugated here. The directions of the waves and of the hole stay the same. The origin is read from its Fig. 1b, where the square around the triangle is centered in the cell. Nothing was fitted.
 
 Layers 1 and 18 have a higher index than the mode and are replaced by the cladding next to them (#75).
+
+## Threshold
+
+Table III, for a side of 500 µm. The last column of each device takes the printed matrix instead of Caladan's.
+
+| | Air, paper | Caladan | Printed matrix | InGaP, paper | Caladan | Printed matrix |
+|---|---:|---:|---:|---:|---:|---:|
+| Threshold gain (/cm) | 22.3 | 22.4 | 22.8 | 27.1 | 27.6 | 26.8 |
+| Free-carrier loss (/cm) | 0.62 | 0.69 | 0.70 | 0.64 | 0.71 | 0.69 |
+| Margin (/cm) | 2.3 | 2.33 | 2.28 | 1.5 | 1.96 | 2.08 |
+| Density (10¹⁸ cm⁻³) | 2.8 | 2.82 | 2.84 | 4.1 | 4.12 | 4.01 |
+| Current (A) | 0.65 | 0.649 | 0.657 | 1.12 | 1.148 | 1.101 |
+| Wavelength shift (nm) | −1.53 | −1.52 | −1.53 | 1.60 | 1.61 | 1.60 |
+| Far-field width | 0.15° | 0.149° | | 0.15° | 0.146° | |
+
+`figure7.csv` holds the curves of Fig. 7, read from the vector graphics of the paper. From 150 to 800 µm, the threshold gain agrees within 2.1% and the efficiency within 0.008.
+
+- **Free-carrier loss:** the paper's values lack the factor n_a/n_eff of its Eq. 70. With it they would be 0.69 and 0.70 /cm.
+- **Coupling matrix:** the printed matrix does not reduce the error, because it is rounded to 1 /cm. Half of that on the diagonal moves the loss by 1 /cm.
+- **The InGaP margin of the paper most likely belongs to a mode that its grid does not resolve.** On 20 × 20 cells, as in the paper, the next mode has a margin of 1.56 /cm at 1.45 nm. Its field changes sign from cell to cell (roughness 1.0), which the smooth intensity of Fig. 6 hides. The paper assigns this mode to band B, but Caladan's smooth band B mode has 3.3 /cm at 1.31 nm. The unresolved modes form a series without a gap, so Caladan's 1.96 /cm also depends on the limits in `FiniteMode.resolved`.

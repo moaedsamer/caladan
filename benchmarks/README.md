@@ -6,7 +6,7 @@ Each directory compares Caladan with published results. It holds the scripts, re
 |---|---|---|
 | [liang_2011](liang_2011) | Infinite periodic PCSELs | None |
 | [liang_2012](liang_2012) | Finite square cavities and beams | None |
-| [wenzel_2025](wenzel_2025) | Guided mode and coupling matrices of two devices | None |
+| [wenzel_2025](wenzel_2025) | Coupling matrices and thresholds of two devices | None |
 | [size_scaling](size_scaling) | Losses of cavities up to 16000 periods wide | None |
 | [rcwa](rcwa) | Radiation of a PCSEL with an air surface | grcwa |
 | [fan_2002](fan_2002) | Guided resonances of a slab in air | Meep |
