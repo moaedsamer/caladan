@@ -41,6 +41,18 @@ class DispersionTests(unittest.TestCase):
                 _, edge = cal.solve_dispersive_bragg(device, bounds)
                 self.assertAlmostEqual(edge.group_index, expected, delta=1e-9)
 
+    def test_steep_smooth_dispersion(self):
+        fixed = cal.solve_bragg(slab(0))
+        target = math.tau * c / fixed.omega
+
+        def device(wavelength):
+            return slab(-8e-5 * math.tanh(1e5 * (wavelength / target - 1)))
+
+        _, ref = cal.solve_dispersive_bragg(device, (0.97 * target, 1.03 * target))
+        # Reference: The uniform shift has slope -8 in relative wavelength at the root.
+        expected = fixed.group_index + 4 / fixed.effective_index
+        self.assertAlmostEqual(ref.group_index, expected, delta=1e-6)
+
     def test_fixed_indices_and_bounds(self):
         fixed = cal.solve_bragg(slab(0))
         low = math.tau * c / fixed.omega

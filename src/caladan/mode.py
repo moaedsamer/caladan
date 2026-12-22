@@ -191,7 +191,6 @@ def solve_dispersive_bragg(
 
     # Reference: Differentiate the TE eigenvalue β² with respect to k. The
     # Reference: material term in dβ/dk is -λ <∂ε/∂λ> / (2 n_eff).
-    step = min(wavelength * 1e-5, (high - low) / 4)
     base = structure._averages()
 
     def change(offset):
@@ -200,14 +199,27 @@ def solve_dispersive_bragg(
             f * (b - a).real for f, a, b in zip(ref.overlaps, base, other, strict=True)
         )
 
-    if wavelength - step < low or wavelength + step > high:
-        # Why: A one-sided three-point stencil keeps second-order accuracy at a bound.
-        if wavelength + step > high:
-            step = -step
-        derivative = (4 * change(step) - change(2 * step)) / (2 * step)
+    def group_index(step):
+        if wavelength - step < low or wavelength + step > high:
+            # Why: A one-sided stencil keeps second-order accuracy at a bound.
+            if wavelength + step > high:
+                step = -step
+            derivative = (4 * change(step) - change(2 * step)) / (2 * step)
+        else:
+            derivative = (change(step) - change(-step)) / (2 * step)
+        return ref.group_index - wavelength * derivative / (2 * ref.effective_index)
+
+    step = min(wavelength * 1e-5, (high - low) / 4)
+    previous = group_index(step)
+    # Why: A steep index curve can look flat over the first wavelength step.
+    for _ in range(7):
+        step /= 4
+        group = group_index(step)
+        if math.isclose(group, previous, rel_tol=1e-6):
+            break
+        previous = group
     else:
-        derivative = (change(step) - change(-step)) / (2 * step)
-    group = ref.group_index - wavelength * derivative / (2 * ref.effective_index)
+        raise ValueError("material slope did not converge near the Bragg wavelength")
     _positive(group, "dispersive group index")
     return structure, replace(ref, group_index=group)
 
