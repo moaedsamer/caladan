@@ -15,6 +15,7 @@ from .geometry import (
 )
 from .mode import BraggReference, TEMode, solve_bragg, solve_te
 from .periodic import PeriodicMode, solve_periodic
+from .stack import Incidence, StackResponse, solve_source, solve_stack
 
 __all__ = [
     "BraggReference",
@@ -23,11 +24,13 @@ __all__ = [
     "EquilateralTriangle",
     "FarField",
     "FiniteMode",
+    "Incidence",
     "Lattice",
     "Layer",
     "Material",
     "PeriodicMode",
     "RightIsoscelesTriangle",
+    "StackResponse",
     "Structure",
     "TEMode",
     "liang_indices",
@@ -36,5 +39,7 @@ __all__ = [
     "solve_far_field",
     "solve_finite",
     "solve_periodic",
+    "solve_source",
+    "solve_stack",
     "solve_te",
 ]

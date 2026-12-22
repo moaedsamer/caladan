@@ -20,6 +20,7 @@
 - Sample the averaged vertical permittivity profile with optional semi-infinite upper and lower claddings.
 - Define periodic structures with named materials, a shared lattice and layers containing at most one circular inclusion per cell.
 - Calculate reciprocal lattice vectors and complex Fourier coefficients of relative permittivity, including the phase from an off-center inclusion.
+- `solve_stack` computes reflection, transmission and absorption of a layer stack at normal incidence. `solve_source` returns the field of a source plane inside it.
 
 ### Changed
 
