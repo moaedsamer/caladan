@@ -45,13 +45,13 @@ class Design(NamedTuple):
     width_deg: float
 
 
-def sweep(fills, sides):
+def sweep(fills, sides, *, cutoff=None, sections=28):
     for fill in fills:
         structure = device(fill)
         reference = cal.solve_bragg(structure)
-        coupling = cal.solve_coupling(structure)
+        coupling = cal.solve_coupling(structure, cutoff=cutoff)
         for side in sides:
-            result = cal.solve_lasing(coupling, side * 1e-6)
+            result = cal.solve_lasing(coupling, side * 1e-6, sections=sections)
             first = result.modes[0]
             k = reference.omega / c + first.detuning / reference.group_index
             widths = cal.solve_far_field(first).divergence()
@@ -69,24 +69,24 @@ def plot(rows, fills, choice, path):
     import matplotlib.pyplot as plt
 
     figure, axes = plt.subplots(2, 2, figsize=(8, 6), layout="constrained", sharex=True)
-    labels = (
-        "Wavelength (nm)",
-        "Power loss (1/cm)",
-        "Mode margin (1/cm)",
-        "Wider FWHM (degrees)",
+    metrics = (
+        ("Wavelength (nm)", lambda r: r.wavelength_nm),
+        ("Power loss (1/cm)", lambda r: r.loss_cm),
+        ("Mode margin (1/cm)", lambda r: r.margin_cm),
+        ("Wider FWHM (degrees)", lambda r: r.width_deg),
     )
-    for i, (axis, label) in enumerate(zip(axes.flat, labels, strict=True), 2):
+    for axis, (label, value) in zip(axes.flat, metrics, strict=True):
         for fill, marker in zip(fills, "os^D", strict=False):
             group = [row for row in rows if row.fill == fill]
             axis.plot(
                 [r.side_um for r in group],
-                [r[i] for r in group],
+                [value(r) for r in group],
                 marker=marker,
                 label=f"{fill:.0%}",
             )
         axis.scatter(
             choice.side_um,
-            choice[i],
+            value(choice),
             s=120,
             facecolors="none",
             edgecolors="black",
@@ -119,10 +119,13 @@ def main():
     fills = (0.12, 0.16, 0.20, 0.24) if args.full else (0.16, 0.20)
     sides = (100, 125, 150, 175) if args.full else (100, 150)
     rows = list(sweep(fills, sides))
-    print("fill   side (um)   wavelength (nm)   loss (/cm)   margin (/cm)   FWHM (deg)")
+    print(
+        "fill   side (um)   wavelength (nm)   power loss (/cm)   margin (/cm)   FWHM (deg)"
+    )
     for r in rows:
         print(
-            f"{r.fill:4.0%} {r.side_um:10} {r.wavelength_nm:17.3f} {r.loss_cm:12.2f} {r.margin_cm:14.2f} {r.width_deg:12.3f}"
+            f"{r.fill:4.0%} {r.side_um:10} {r.wavelength_nm:17.3f}"
+            f" {r.loss_cm:18.2f} {r.margin_cm:14.2f} {r.width_deg:12.3f}"
         )
     feasible = [r for r in rows if r.loss_cm <= MAX_LOSS and r.width_deg <= MAX_WIDTH]
     if not feasible:
@@ -131,6 +134,14 @@ def main():
     print(f"Selected {choice.fill:.0%} fill, {choice.side_um} um side")
     if args.full:
         print(cal.check_convergence(device(choice.fill), choice.side_um * 1e-6))
+        print(f"Wider FWHM (degrees) at the selected point: {choice.width_deg:.4f}")
+        for cutoff, sections in ((40, 28), (80, 28), (None, 40)):
+            (refined,) = sweep(
+                [choice.fill], [choice.side_um], cutoff=cutoff, sections=sections
+            )
+            print(
+                f"  cutoff {cutoff or 'auto'}, {sections} sections: {refined.width_deg:.4f}"
+            )
     if args.plot:
         plot(rows, fills, choice, args.plot)
 

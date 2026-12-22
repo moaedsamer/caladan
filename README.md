@@ -67,7 +67,7 @@ python examples/design.py
 python examples/design.py --full --plot design.png
 ```
 
-The short run compares four designs. The full run compares 16 and checks quadrature, Fourier cutoff and grid convergence at the selected point. It took about 41 seconds on Linux with Python 3.14 and `OPENBLAS_NUM_THREADS=1`. Omit `--plot design.png` to run without matplotlib.
+The short run compares four designs. The full run compares 16 and checks quadrature, Fourier cutoff and grid convergence at the selected point. It took about 48 seconds on Linux with Python 3.14 and `OPENBLAS_NUM_THREADS=1`. Omit `--plot design.png` to run without matplotlib.
 
 The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits. The indices are fixed and the model omits heating and fabrication errors. [Weak surface loss](benchmarks/rcwa/README.md#validity-range) can change the mode ranking, so verify the shortlist with a full-wave solver.
 
