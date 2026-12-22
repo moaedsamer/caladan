@@ -12,5 +12,5 @@ Add `--s4` to rerun S4, which takes about an hour and needs [phoebe-p/S4](https:
 
 - S4's closed form reproduces the "Closed" markers of Fig. 8 within 0.00005 in a/λ.
 - **The paper's own settings do not reproduce its figures.** With 100 requested orders, polarization decomposition puts peak 1 0.0053 high and peak 3 0.0007 high. The authors' original S4 misses peak 1 in the same way.
-- For the lowest bright resonance, S4 gives Q = 205, Meep 206 and the paper about 213. Caladan gives 60.
+- For the lowest bright resonance, S4 gives Q = 205, Meep 206 and the paper about 213. Caladan gives 181.
 - The recorded files were assembled from an interrupted run. `--s4` has not completed end to end in one process.

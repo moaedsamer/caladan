@@ -75,9 +75,11 @@ class RecordedTests(unittest.TestCase):
         self.assertAlmostEqual(
             float(finest["frequency"]), float(meep["frequency"]), delta=0.001
         )
-        # Why: Four waves get the frequency but not the radiative loss.
-        caladan = rows["Caladan", "15"]
-        self.assertGreater(float(finest["q_factor"]) / float(caladan["q_factor"]), 3)
+        # Why: Four waves give a radiative Q that is about 12% too low.
+        frequency, q = liu.caladan_modes(liu.RADIUS, 15)["doublet_x"]
+        self.assertAlmostEqual(q / float(finest["q_factor"]), 0.88, delta=0.02)
+        self.assertAlmostEqual(q, float(rows["Caladan", "15"]["q_factor"]), delta=0.1)
+        self.assertAlmostEqual(frequency, float(finest["frequency"]), delta=0.002)
 
 
 if __name__ == "__main__":
