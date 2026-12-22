@@ -24,8 +24,9 @@
 ### Changed
 
 - Comparisons with published results now live in `benchmarks/`, one directory per paper. See `benchmarks/README.md` for how to run them.
-- Caladan now uses Python and SciPy. Contributors can install the project with `python -m pip install -e .` without building a Rust extension.
+- Caladan now uses Python, NumPy and SciPy. Contributors can install the project with `python -m pip install -e .` without building a Rust extension.
 
 ### Fixed
 
 - `order`, `cutoff`, `sections` and `count` accept NumPy integers.
+- NumPy is declared as a direct dependency, with 1.21.2 as the oldest supported version.

@@ -18,7 +18,7 @@ Gain dynamics are planned.
 
 ## Install
 
-Caladan needs Python 3.10–3.14. SciPy is its only direct dependency.
+Caladan needs Python 3.10–3.14. It depends on NumPy and SciPy.
 
 ```sh
 git clone https://github.com/oakb1ack/caladan.git
