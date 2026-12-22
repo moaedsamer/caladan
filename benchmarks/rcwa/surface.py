@@ -3,10 +3,8 @@
 Write to stdout. Without grcwa, only the Caladan rows are written.
 """
 
-import csv
 import importlib.util
 import math
-import sys
 from concurrent.futures import ProcessPoolExecutor
 
 from scipy.constants import c
@@ -57,19 +55,20 @@ def rcwa(job):
     return resonance(layers, *media, orders, guess=0.2991, width=5e-4)
 
 
-def main():
-    writer = csv.writer(sys.stdout, lineterminator="\n")
-    writer.writerow(["solver", "setting", "cladding_nm", "frequency", "q"])
+def write(solver, setting, cladding, result):
+    label = "infinite" if cladding is None else cladding
+    print(solver, setting, label, f"{result[0]:.6f}", f"{result[1]:.1f}", sep=",")
 
-    def write(solver, setting, cladding, result):
-        label = "infinite" if cladding is None else cladding
-        writer.writerow(
-            [solver, setting, label, f"{result[0]:.6f}", f"{result[1]:.1f}"]
-        )
 
+def write_caladan():
+    print("solver,setting,cladding_nm,frequency,q")
     for name, reflections in (("layered", True), ("uniform", False)):
         for cladding in CLADDINGS:
             write("caladan", name, cladding, caladan(cladding, reflections))
+
+
+def main():
+    write_caladan()
     if importlib.util.find_spec("grcwa"):
         jobs = [(cladding, orders) for orders in (49, 101) for cladding in CLADDINGS]
         with ProcessPoolExecutor(4) as pool:

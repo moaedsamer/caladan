@@ -158,6 +158,14 @@ def run_meep(processes):
     return rows
 
 
+def recorded_meep():
+    return [
+        r
+        for r in table(HERE / "results.csv")
+        if r["source"] == "meep" and r["branch"] in BRANCHES
+    ]
+
+
 def caladan_rows():
     version = f"caladan {metadata.version('caladan')} scipy {metadata.version('scipy')}"
     return [
@@ -305,14 +313,7 @@ def main():
     parser.add_argument("--processes", type=int, default=4)
     parser.add_argument("--output", type=Path, default=Path("."))
     args = parser.parse_args()
-    if args.meep:
-        meep = run_meep(args.processes)
-    else:
-        meep = [
-            r
-            for r in table(HERE / "results.csv")
-            if r["source"] == "meep" and r["branch"] in BRANCHES
-        ]
+    meep = run_meep(args.processes) if args.meep else recorded_meep()
     rows = compare(meep + caladan_rows())
     args.output.mkdir(parents=True, exist_ok=True)
     write(args.output / "results.csv", rows)

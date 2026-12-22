@@ -48,6 +48,7 @@
 - `solve_carriers` gives the carrier density for a map of the current, with diffusion, nonlinear recombination, stimulated emission and losses at the sides. `GainMedium.maps` turns it into the detuning and loss maps of `solve_lasing`.
 - `check_convergence` varies quadrature order, cutoff and sections of a cavity one at a time and estimates the error that each leaves in wavelength, power loss and margin. Print the result for a table.
 - `solve_operating_point` balances a lasing mode with the carriers that it depletes, and `solve_mode_limit` finds the current and power at which a second mode reaches threshold.
+- `python -m benchmarks` reruns every benchmark that needs only Caladan and reports what changed against the recorded data.
 
 ### Changed
 
@@ -57,6 +58,7 @@
 - `solve_far_field(mode, theta_x, theta_y)` takes the coupling from the mode, so a beam cannot mix two devices. Remove the first argument from existing calls. `FiniteMode` has a new `coupling` field.
 - `solve_coupling` extrapolates higher orders to an infinite cutoff by default. Radiation losses of triangular holes change most: mode B of the Liang 2012 device rises from 1.69 to 2.90 /cm. Pass `cutoff=10` to get the previous results.
 - `solve_coupling` includes the light that the other layers, surfaces and mirrors reflect. Far fields carry the power that leaves through the top. Pass `reflections=False` for the previous model, which Liang's papers use.
+- Mode frequencies and the wavelength of `check_convergence` use the group index, as RCWA confirms for weak contrast. `BraggReference.group_index` reports it. Before, the distance of a mode from the Bragg frequency was 2 to 3% too large in a laser and about 23% in a slab in air.
 
 ### Fixed
 

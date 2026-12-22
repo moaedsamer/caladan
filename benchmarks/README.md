@@ -13,7 +13,16 @@ Each directory compares Caladan with published results. It holds the scripts, re
 | [liu_2012](liu_2012) | Transmission of the same slab | S4 |
 | [cerjan_2019](cerjan_2019) | Bound states of a slab between columns | Meep |
 
-Run them as modules from the repository root after installing Caladan.
+Rerun every benchmark that needs only Caladan, and compare it with the recorded data. This takes about six minutes. Give names to run only some.
+
+```sh
+python -m benchmarks
+python -m benchmarks liang_2011 wenzel_2025/linewidth.csv
+```
+
+The table shows the case of each quantity that changed most. The exit code is 1 if a change exceeds its limit. The limits are in [`__main__.py`](__main__.py).
+
+Each benchmark also runs as a module from the repository root after installing Caladan.
 
 ```sh
 python -m benchmarks.fan_2002.run --output out

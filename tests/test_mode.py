@@ -43,6 +43,19 @@ class ModeTests(unittest.TestCase):
         self.assertLess(abs(result.residual * a), 1e-11)
         self.assertEqual(result.residual, result.mode.beta - math.tau / a)
 
+    def test_group_index(self):
+        guide = liang_2011()
+        result = cal.solve_bragg(guide)
+        k = result.omega / 299792458
+        # Reference: Definition, d beta / d k.
+        low, high = (
+            cal.solve_te(guide, math.tau / (k * (1 + s))).beta for s in (-1e-4, 1e-4)
+        )
+        self.assertAlmostEqual(
+            result.group_index, (high - low) / (2e-4 * k), delta=1e-6
+        )
+        self.assertGreater(result.group_index, 1.01 * result.effective_index)
+
     def test_liang_profile(self):
         guide = liang_2011()
         a = 295e-9

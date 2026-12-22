@@ -53,10 +53,14 @@ def row(length, sections=28):
     }
 
 
+def record(sections=28):
+    with ProcessPoolExecutor(3) as pool:
+        return list(pool.map(row, LENGTHS, repeat(sections)))
+
+
 if __name__ == "__main__":
     sections = int(sys.argv[1]) if len(sys.argv) > 1 else 28
-    with ProcessPoolExecutor(3) as pool:
-        rows = list(pool.map(row, LENGTHS, repeat(sections)))
+    rows = record(sections)
     if sections == 28:
         write(run.HERE / "hole_burning.csv", rows)
     for r in rows:

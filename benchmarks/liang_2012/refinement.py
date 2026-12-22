@@ -6,7 +6,8 @@ import sys
 import caladan as cal
 from benchmarks.liang_2012.device import structure
 
-if __name__ == "__main__":
+
+def main():
     length = 70e-6
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["shape", "sections", "delta_L", "alpha_L", "residual"])
@@ -22,3 +23,7 @@ if __name__ == "__main__":
             writer.writerow(
                 [shape, n, f"{delta:.9f}", f"{alpha:.9f}", f"{mode.residual:.1e}"]
             )
+
+
+if __name__ == "__main__":
+    main()

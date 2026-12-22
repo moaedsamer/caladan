@@ -109,7 +109,7 @@ class RecordedTests(unittest.TestCase):
         for radius in (0.0, 0.05, 0.10, 0.15):
             for branch in BRANCHES:
                 self.assertLess(error(radius, branch), fan.PAPER_TOLERANCE)
-        self.assertGreater(error(0.20, "singlet_minus"), fan.PAPER_TOLERANCE)
+        self.assertGreater(error(0.20, "doublet_x"), fan.PAPER_TOLERANCE)
         # Why: Radiative loss breaks down long before frequency does.
         for radius, low, high in ((0.05, 1.9, 2.2), (0.15, 1, 1.2), (0.20, 0.85, 1)):
             fdtd, model = (
