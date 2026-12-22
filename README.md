@@ -50,6 +50,10 @@ result = cal.solve_lasing(cal.solve_coupling(structure), length=70e-6)
 print(f"threshold power loss {result.modes[0].power_loss / 100:.1f} /cm")
 ```
 
+Check a structure by eye with [`examples/draw_structure.py`](examples/draw_structure.py):
+
+![Layer stack and unit cell of the Liang 2012 device](docs/images/structure.png)
+
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
 
 ## Conventions

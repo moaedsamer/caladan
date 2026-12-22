@@ -156,7 +156,8 @@ class Circle:
     def _overlaps(self, u: Vector, v: Vector) -> bool:
         return 2 * self.radius > math.hypot(*u)
 
-    def _outline(self) -> np.ndarray:
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
         return self.radius * _unit_circle() + self.center
 
     def _integral(self, gx: float, gy: float) -> float:
@@ -199,7 +200,8 @@ class Ellipse:
         # Why: Rounding must not reject ellipses that only touch.
         return math.hypot(*Lattice(*scaled)._reduced_basis()[0]) < 2 - 1e-12
 
-    def _outline(self) -> np.ndarray:
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
         c, s = math.cos(self.angle), math.sin(self.angle)
         x, y = (_unit_circle() * (self.radius_x, self.radius_y)).T
         return np.column_stack([c * x - s * y, s * x + c * y]) + self.center
@@ -324,7 +326,8 @@ class Polygon:
             if t > (0.0, 0.0)
         )
 
-    def _outline(self) -> np.ndarray:
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
         return np.array(self.vertices) + self.center
 
     def _integral(self, gx: float, gy: float) -> complex:
@@ -411,7 +414,8 @@ class _Triangle:
         p, q = gx * width + gy * offset, gy * self.side
         return width * self.side / 2 * _triangle_form(p, q)
 
-    def _outline(self) -> np.ndarray:
+    def outline(self) -> np.ndarray:
+        """Points along the boundary in metres, in order, as rows of x and y."""
         width, offset = self._shape()
         corners = np.array([(0, 0), (width, offset), (0, self.side)])
         return corners - corners.mean(axis=0) + self.center
@@ -446,7 +450,7 @@ def _unit_circle() -> np.ndarray:
 def _collide(a: Hole, b: Hole, u: Vector, v: Vector) -> bool:
     """Tell whether a overlaps b or a periodic copy of b."""
     round_holes = isinstance(a, Circle) and isinstance(b, Circle)
-    p, q = a._outline(), b._outline()
+    p, q = a.outline(), b.outline()
     # Why: The vertices of a polygon can lie far from its center.
     middles = p.mean(axis=0), q.mean(axis=0)
     offset = tuple(middles[1] - middles[0])
