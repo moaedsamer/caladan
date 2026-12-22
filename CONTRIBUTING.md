@@ -21,7 +21,7 @@ On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 - Solve one problem per PR. Keep the implementation, tests, example and documentation for that problem together. Put comparisons with published results in `benchmarks/<paper>/`, with their script, data and write-up. Send unrelated cleanup separately.
 - Use the simplest implementation you can explain. Check for redundant passes over arrays, unnecessary copies and special cases that an existing operation already handles. Support performance claims with a reproducible workload and measurements.
 - Document public inputs, units, assumptions and return values. Follow the [project conventions](README.md#conventions). Reject invalid inputs with an actionable message.
-- Test behavior through the public interface. For a bug fix, show a case that fails before the change and passes afterward. Run any examples you change and inspect their output.
+- Test behavior through the public interface. For a bug fix, show a case that fails before the change and passes afterward. The suite runs the README example and every script in `examples/`. Inspect the output of any you change.
 - For a numerical change, cite the relevant equation or derive the expected result independently. Record the inputs, expected and observed values, and why the error tolerance is appropriate. If the method depends on a grid or truncation, show how the error changes with refinement.
 - Read the full diff, including generated code. You are responsible for explaining each change and checking its results.
 
@@ -34,7 +34,6 @@ ruff format --check .
 ruff check .
 python tools/lint.py
 python -m unittest discover -s tests -v
-python examples/circular_hole.py
 ```
 
 Use `ruff format .` to apply formatting and inspect the diff. Add a single entry under **Unreleased** in the [changelog](CHANGELOG.md) for each user-visible change. Describe the impact and, for breaking changes, how users should update their code. Internal cleanup and CI-only changes can skip an entry.
