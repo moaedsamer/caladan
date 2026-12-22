@@ -27,6 +27,31 @@ python -m benchmarks.rcwa.surface > benchmarks/rcwa/surface.csv
 - As a check, the same script gives Q = 209 for the Fan slab at r/a = 0.2, where Meep gives 206.
 - Caladan's Q is 2π/a over the power loss. The group index would raise it by 2%.
 
+## Validity range
+
+All four Γ-point modes of the Liang 2011 stack at a filling fraction of 0.16, as the index of the holes rises from air toward that of the host, 3.57. The holes are circles (CC) and equilateral triangles (ET).
+
+```sh
+python -m benchmarks.rcwa.band_edges > benchmarks/rcwa/band_edges.csv
+python -m benchmarks.rcwa.polarization > benchmarks/rcwa/polarization.csv
+```
+
+| Q, Caladan / RCWA, at a hole index of | 1 | 2 | 2.5 | 3 | 3.3 |
+|---|---:|---:|---:|---:|---:|
+| CC C, D | 168 / 232 | 276 / 310 | 476 / 497 | 1370 / 1380 | 5470 / 6640 |
+| ET A | 3430 / 2650 | 6020 / 5940 | 11,000 / 11,000 | 30,000 / 30,000 | 110,000 / 100,000 |
+| ET B | 31,000 / 740,000 | 2,900,000 / 32,000 | 400,000 / 30,000 | 240,000 / 84,000 | 890,000 / 600,000 |
+| ET C | 186 / 225 | 305 / 323 | 527 / 535 | 1520 / 1550 | 6060 / 6200 |
+| ET D | 197 / 253 | 321 / 340 | 554 / 565 | 1600 / 1620 | 6450 / 7100 |
+
+- **Frequencies agree within 0.0008** in ωa/2πc for every mode, and within 0.0005 from an index of 2.
+- **Bright modes:** Caladan's loss is 22 to 38% too high for air holes, 6 to 12% at an index of 2 and at most 5% at 2.5 and 3. At 3.3 it is 2 to 21% too high.
+- **Do not trust the loss of a mode that radiates weakly.** For ET mode B, Caladan is about ninety times too low at an index of 2 and 24 times too high for air holes. RCWA has converged there from an index of 2, but not for air holes.
+- Circles keep A and B dark in both. RCWA gives Q above 10⁹, which is infinite to rounding.
+- A likely cause of the errors in ET mode B and at 3.3 is **TM modes, which Caladan leaves out.** [polarization.csv](polarization.csv) lists them between the TE band edges, some within 0.0003 of a mode that disagrees. Light that scatters twice before it leaves is also missing.
+- Cutoffs of 5, 10 and 20 are in [band_edges.csv](band_edges.csv). They change the bright Q by at most 2%, that of ET mode A by up to 23% and that of ET mode B by up to a factor of nine.
+- From 197 to 397 orders, RCWA changes the Q for air holes by at most 1% for bright modes, 12% for ET mode A and 35% for ET mode B, and frequencies by up to 0.00012. The sharp corners of ET converge slowest.
+
 ## Group index
 
 Caladan converts detuning into frequency with the group index n_g. [contrast.csv](contrast.csv) tests this on the bright pair of the Liang 2011 stack and the [Fan slab](../fan_2002), as the index of square holes approaches that of the host.

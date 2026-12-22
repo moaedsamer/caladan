@@ -9,7 +9,7 @@ Each directory compares Caladan with published results. It holds the scripts, re
 | [wenzel_2025](wenzel_2025) | Coupling matrices, thresholds, linewidth and single-mode limit of two devices | None |
 | [cwt3d](cwt3d) | The same model in an independent solver | cwt3d |
 | [size_scaling](size_scaling) | Losses of cavities up to 16000 periods wide | None |
-| [rcwa](rcwa) | Radiation of a PCSEL with an air surface | grcwa |
+| [rcwa](rcwa) | Radiation of a PCSEL with an air surface, and its validity range in hole index | grcwa |
 | [fan_2002](fan_2002) | Guided resonances of a slab in air | Meep |
 | [liu_2012](liu_2012) | Transmission of the same slab | S4 |
 | [cerjan_2019](cerjan_2019) | Bound states of a slab between columns | Meep |

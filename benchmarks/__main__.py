@@ -22,7 +22,7 @@ from benchmarks.liang_2011 import offset, tracking
 from benchmarks.liang_2011 import run as liang_2011
 from benchmarks.liang_2012 import beam, refinement, spectrum, thresholds
 from benchmarks.liu_2012 import run as liu
-from benchmarks.rcwa import surface
+from benchmarks.rcwa import band_edges, surface
 from benchmarks.records import table
 from benchmarks.size_scaling import scaling
 from benchmarks.wenzel_2025 import hole_burning, linewidth
@@ -157,11 +157,17 @@ def records() -> list[Record]:
     curves = _lookup("wenzel_2025/figure7.csv", "length_um")
     figures = _lookup("wenzel_2025/figures8-10.csv", "length_um")
     rcwa = _lookup("rcwa/surface.csv", "solver", "setting", "cladding_nm")
+    edges = _lookup("rcwa/band_edges.csv", "hole", "index", "mode", "solver", "setting")
     s4 = _lookup("liu_2012/resonance.csv", "solver", "setting")["S4", "400"]
     line = [name for name in figures["150",] if name != "length_um"]
 
     def curve(name):
         return lambda row: curves[row["length_um"],][f"{row['feature']}_{name}"]
+
+    def edge(row):
+        orders = band_edges.FINEST if row["index"] == "1.0" else band_edges.ORDERS[-1]
+        key = row["hole"], row["index"], row["mode"], "grcwa", str(orders)
+        return edges.get(key, {})
 
     return [
         Record(
@@ -270,6 +276,17 @@ def records() -> list[Record]:
                     if row["setting"] == "layered"
                     else None
                 )
+                for name in ("frequency", "q")
+            },
+            solver="solver",
+        ),
+        Record(
+            "rcwa/band_edges.csv",
+            lambda: printed(band_edges.write_caladan),
+            ("hole", "index", "mode", "solver", "setting"),
+            {"frequency": (2e-6, 0), "q": (0, 2e-3)},
+            {
+                name: lambda row, name=name: edge(row).get(name)
                 for name in ("frequency", "q")
             },
             solver="solver",

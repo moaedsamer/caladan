@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmarks.rcwa import contrast, surface
+from benchmarks.rcwa import band_edges, contrast, surface
 from benchmarks.records import table
 
 ROWS = table(Path("benchmarks/rcwa/surface.csv"))
@@ -67,6 +67,68 @@ class ContrastTests(unittest.TestCase):
                 guide = contrast.guide(row["device"], float(row["hole_index"]))
                 shift = contrast.caladan(guide).group
                 self.assertAlmostEqual(shift, float(row["group_shift"]), delta=1e-8)
+
+
+class BandEdgeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = {
+            (r["hole"], float(r["index"]), r["mode"], r["solver"], r["setting"]): (
+                float(r["frequency"]),
+                float(r["q"]),
+            )
+            for r in table(Path("benchmarks/rcwa/band_edges.csv"))
+        }
+
+    def pair(self, hole, index, mode):
+        """Return Caladan's default and the finest RCWA result."""
+        orders = band_edges.FINEST if index == 1 else band_edges.ORDERS[-1]
+        return (
+            self.rows[hole, index, mode, "caladan", "extrapolated"],
+            self.rows[hole, index, mode, "grcwa", str(orders)],
+        )
+
+    def cases(self, modes):
+        for index in band_edges.INDICES:
+            for hole, mode in modes:
+                yield hole, index, mode
+
+    def test_frequencies(self):
+        modes = [*(("CC", m) for m in "ABC"), *(("ET", m) for m in "ABCD")]
+        for case in self.cases(modes):
+            with self.subTest(case=case):
+                ours, rcwa = self.pair(*case)
+                self.assertAlmostEqual(ours[0], rcwa[0], delta=8e-4)
+
+    def test_validity_of_the_bright_loss(self):
+        limits = {1.0: (1.2, 1.42), 2.0: (1.05, 1.14), 2.5: (1.0, 1.06)}
+        limits[3.0] = (1.0, 1.05)
+        for case in self.cases([("CC", "C"), ("ET", "C"), ("ET", "D")]):
+            if case[1] in limits:
+                with self.subTest(case=case):
+                    ours, rcwa = self.pair(*case)
+                    low, high = limits[case[1]]
+                    # Why: The ratio of RCWA's Q to Caladan's is that of the losses.
+                    self.assertGreater(rcwa[1] / ours[1], low)
+                    self.assertLess(rcwa[1] / ours[1], high)
+
+    def test_dark_modes_and_the_weak_mode_that_is_wrong(self):
+        for case in self.cases([("CC", "A"), ("CC", "B")]):
+            for result in self.pair(*case):
+                self.assertEqual(result[1], np.inf)
+        # Why: Revise the README of the benchmark if Caladan gains TM modes.
+        ours, rcwa = self.pair("ET", 2.5, "B")
+        self.assertGreater(ours[1], 10 * rcwa[1])
+
+    def test_caladan_rows_are_current(self):
+        for hole, index in (("CC", 1.0), ("ET", 2.5)):
+            for mode, frequency, q in band_edges.caladan(hole, index):
+                recorded = self.rows[hole, index, mode.label, "caladan", "extrapolated"]
+                self.assertAlmostEqual(frequency, recorded[0], delta=2e-6)
+                if q < 1e9:
+                    self.assertAlmostEqual(q / recorded[1], 1, delta=2e-3)
+                else:
+                    self.assertEqual(recorded[1], np.inf)
 
 
 if __name__ == "__main__":
