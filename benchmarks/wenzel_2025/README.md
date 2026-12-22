@@ -6,6 +6,7 @@ Caladan against [IEEE JQE 61(1), 2025](https://arxiv.org/pdf/2402.11246), which 
 python -m benchmarks.wenzel_2025.run
 python -m benchmarks.wenzel_2025.thresholds
 python -m benchmarks.wenzel_2025.linewidth
+python -m benchmarks.wenzel_2025.hole_burning
 ```
 
 ## Coupling
@@ -63,3 +64,18 @@ Table III, for a side of 500 µm. The last column of each device takes the print
 | Effective Henry factor | 0.7% | 0.6% | 1.241 | 1.243 | 1.404 | 1.412 |
 
 The linewidth is too large by the higher surface loss, emission and Henry factor together. The carriers are uniform, as in the paper.
+
+## Spatial hole burning
+
+The paper leaves this out, so these are predictions without a published value. The air device is pumped uniformly up to 1 kA/cm² with a diffusion coefficient of 10 cm²/s.
+
+| Side (µm) | Threshold (A) | Second mode at (A) | Power there (W) | Smallest margin (/cm) |
+|---:|---:|---:|---:|---:|
+| 300 | 0.26 | above 0.9 | above 0.43 | 3.65 |
+| 500 | 0.65 | above 2.5 | above 1.49 | 0.59 |
+| 700 | 1.24 | above 4.9 | above 3.19 | 0.06 |
+| 800 | 1.61 | 2.66 | 0.84 | 0 |
+| 900 | 2.02 | 2.76 | 0.57 | 0 |
+| 1000 | 2.49 | 3.10 | 0.46 | 0 |
+
+A larger cavity gives more power at the same current density until its margin is too small to survive the hole. With 42 instead of 28 sections, the limit at 800 µm falls to 2.57 A and 0.77 W, and at 1000 µm to 3.08 A and 0.45 W. Twice the diffusion changes nothing here, because the hole is far wider than the diffusion length.

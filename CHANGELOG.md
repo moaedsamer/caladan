@@ -45,6 +45,7 @@
 - `solve_linewidth` gives the intrinsic linewidth of a mode with its effective Henry factor, and `FiniteMode.petermann` the Petermann factor.
 - `solve_finite` and `solve_lasing` accept maps of local `detuning` and `loss`, for electrodes smaller than the cavity and gradients. See `examples/electrode.py`.
 - `solve_carriers` gives the carrier density for a map of the current, with diffusion, nonlinear recombination, stimulated emission and losses at the sides. `GainMedium.maps` turns it into the detuning and loss maps of `solve_lasing`.
+- `solve_operating_point` balances a lasing mode with the carriers that it depletes, and `solve_mode_limit` finds the current and power at which a second mode reaches threshold.
 
 ### Changed
 
