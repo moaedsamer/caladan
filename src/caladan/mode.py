@@ -7,6 +7,7 @@ import math
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import cache
 
 import numpy as np
 from scipy.constants import c
@@ -110,8 +111,8 @@ class BraggReference:
     this mode in that list. absorption_loss is the power attenuation in inverse
     metres from the imaginary permittivity of every medium, weighted by overlaps.
     It is negative for net gain. First order in the absorption. group_index converts
-    a small change of beta into one of frequency, for indices that do not vary with
-    wavelength.
+    a small change of beta into one of frequency. Only solve_dispersive_bragg
+    includes the wavelength dependence of the material indices.
     """
 
     omega: float
@@ -139,6 +140,88 @@ def solve_bragg(structure: Structure, *, mode: int | None = None) -> BraggRefere
     fundamental, without these checks. TM modes are not checked.
     """
     return _solve_bragg(structure, mode, stacklevel=3)
+
+
+def solve_dispersive_bragg(
+    structure_at: Callable[[float], Structure],
+    bounds: tuple[float, float],
+    *,
+    mode: int | None = None,
+) -> tuple[Structure, BraggReference]:
+    """Return the stack at its Bragg wavelength and the dispersive TE reference.
+
+    structure_at takes vacuum wavelength in metres. Keep geometry fixed and vary
+    only smooth material indices. Supply a bracket inside every material's range
+    containing one root and wide enough to sample a derivative (at least 1e-8
+    of the upper wavelength). No evaluations are made outside it. The same guided
+    order must exist throughout. By default select it as in solve_bragg at the
+    midpoint and check that choice again at the root.
+
+    Pass the returned stack and mode=reference.order to solve_coupling. Only the
+    selected mode's group index includes material dispersion. The other entries
+    of guided describe a stack with indices frozen at the selected wavelength.
+    """
+    low, high = bounds
+    _positive(low, "lower wavelength")
+    _positive(high, "upper wavelength")
+    if high - low < 1e-8 * high:
+        raise ValueError(
+            "give increasing wavelength bounds at least 1e-8 apart in relative terms"
+        )
+    order = mode
+    if order is None:
+        order = solve_bragg(structure_at((low + high) / 2)).order
+
+    @cache
+    def mismatch(wavelength):
+        ref = solve_bragg(structure_at(wavelength), mode=order)
+        return math.tau * c / ref.omega - wavelength
+
+    if mismatch(low) * mismatch(high) > 0:
+        raise ValueError("wavelength bounds do not bracket a Bragg solution")
+    wavelength = brentq(mismatch, low, high, xtol=low * 1e-14)
+    structure = structure_at(wavelength)
+    ref = solve_bragg(structure, mode=mode)
+    if ref.order != order or not math.isclose(
+        math.tau * c / ref.omega, wavelength, rel_tol=1e-12
+    ):
+        raise ValueError(
+            "inconsistent Bragg solution; narrow the bounds or specify mode"
+        )
+
+    # Reference: Differentiate the TE eigenvalue β² with respect to k. The
+    # Reference: material term in dβ/dk is -λ <∂ε/∂λ> / (2 n_eff).
+    base = structure._averages()
+
+    def change(offset):
+        other = structure_at(wavelength + offset)._averages()
+        return sum(
+            f * (b - a).real for f, a, b in zip(ref.overlaps, base, other, strict=True)
+        )
+
+    def group_index(step):
+        if wavelength - step < low or wavelength + step > high:
+            # Why: A one-sided stencil keeps second-order accuracy at a bound.
+            if wavelength + step > high:
+                step = -step
+            derivative = (4 * change(step) - change(2 * step)) / (2 * step)
+        else:
+            derivative = (change(step) - change(-step)) / (2 * step)
+        return ref.group_index - wavelength * derivative / (2 * ref.effective_index)
+
+    step = min(wavelength * 1e-5, (high - low) / 4)
+    previous = group_index(step)
+    # Why: A steep index curve can look flat over the first wavelength step.
+    for _ in range(7):
+        step /= 4
+        group = group_index(step)
+        if math.isclose(group, previous, rel_tol=1e-6):
+            break
+        previous = group
+    else:
+        raise ValueError("material slope did not converge near the Bragg wavelength")
+    _positive(group, "dispersive group index")
+    return structure, replace(ref, group_index=group)
 
 
 def _solve_bragg(structure, mode, stacklevel):
