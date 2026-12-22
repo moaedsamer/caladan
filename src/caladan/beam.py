@@ -5,6 +5,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.integrate import trapezoid
+from scipy.interpolate import RectBivariateSpline
+from scipy.special import roots_legendre
 
 from .finite import FiniteMode
 from .geometry import _positive
@@ -20,7 +22,9 @@ class FarField:
     the sampled grid equal to one. resolution is the diffraction limit
     wavelength / length of the cavity. peak is the power per steradian where the
     intensity is one, as a fraction of all the power the mode loses through its
-    edges and both surfaces. It is nan for a mode without loss.
+    edges and both surfaces. It is nan for a mode without loss. spread holds the
+    standard deviations of the emitted power along x and y in wavelengths, and
+    covariance those of position with direction, which a flat phase makes zero.
     """
 
     theta_x: np.ndarray
@@ -30,6 +34,8 @@ class FarField:
     z: np.ndarray
     resolution: float
     peak: float
+    spread: tuple[float, float]
+    covariance: tuple[float, float]
 
     @property
     def intensity(self) -> np.ndarray:
@@ -47,22 +53,76 @@ class FarField:
             raise ValueError("power must be finite and nonnegative")
         return power * self.peak * self.intensity
 
-    def power_fraction(self) -> float:
+    def power_fraction(self, half_angle: float | None = None) -> float:
         """Share of the mode's lost power that goes up through the angle window.
 
-        It approaches half of the surface fraction as the window grows. The side
-        lobes of the square aperture leave a tail that falls as one over the
-        width of the window. The automatic angles miss up to 3% for modes A to C of
-        the Liang 2012 cavities, and more if the beam is wider. The limit does not
-        hold for cavities only a few wavelengths wide.
+        half_angle limits it to a cone around the surface normal, in radians.
+        Without a cone it approaches half of the surface fraction as the window
+        grows. The side lobes of the square aperture leave a tail that falls as
+        one over the width of the window. The automatic angles miss up to 3% for
+        modes A to C of the Liang 2012 cavities, and more if the beam is wider. The
+        limit does not hold for cavities only a few wavelengths wide.
 
         The angles must be increasing, with steps of at most a quarter of resolution.
         """
         self._check_steps()
+        if half_angle is None:
+            rows = trapezoid(self.radiant_intensity() * self._solid(), self.theta_x)
+            return float(trapezoid(rows, self.theta_y))
+        edges = (*self.theta_x[[0, -1]], *self.theta_y[[0, -1]])
+        if not 0 < half_angle <= min(-edges[0], edges[1], -edges[2], edges[3]):
+            raise ValueError("half_angle must be positive and inside the angle window")
+        nodes, weights = roots_legendre(max(32, 2 * len(self.theta_x)))
+        polar = half_angle * (nodes + 1) / 2
+        around = math.tau * np.arange(4 * len(nodes))[:, None] / (4 * len(nodes))
+        surface = RectBivariateSpline(
+            self.theta_y, self.theta_x, self.radiant_intensity()
+        )
+        values = surface.ev(
+            np.arctan(np.tan(polar) * np.sin(around)),
+            np.arctan(np.tan(polar) * np.cos(around)),
+        )
+        return float(
+            math.pi * half_angle * np.mean(values, axis=0) @ (weights * np.sin(polar))
+        )
+
+    def quality(self) -> tuple[float, float]:
+        """Beam quality factors M^2 along x and y from second moments.
+
+        The second moment of a hard aperture grows without limit with the angle
+        window. As in ISO 11146, integrate over a rectangle centered on the beam
+        and three times as wide as its four standard deviations. The angles must
+        extend past it. The result does not depend on where the waist lies.
+        """
+        self._check_steps()
         tx, ty = np.tan(self.theta_x), np.tan(self.theta_y)[:, None]
-        solid = (1 + tx**2) * (1 + ty**2) / (1 + tx**2 + ty**2) ** 1.5
-        rows = trapezoid(self.radiant_intensity() * solid, self.theta_x)
-        return float(trapezoid(rows, self.theta_y))
+        cosine = 1 / np.sqrt(1 + tx**2 + ty**2)
+        directions = np.stack([tx * cosine, ty * cosine])
+        density = self.intensity * self._solid()
+        inside = np.ones(density.shape, bool)
+        previous = None
+        for _ in range(100):
+            weights = density * inside
+            rows = trapezoid(weights * directions, self.theta_x)
+            total = trapezoid(trapezoid(weights, self.theta_x), self.theta_y)
+            center = trapezoid(rows, self.theta_y) / total
+            offsets = directions - center[:, None, None]
+            rows = trapezoid(weights * offsets**2, self.theta_x)
+            deviation = np.sqrt(trapezoid(rows, self.theta_y) / total)
+            inside = np.all(abs(offsets) <= 6 * deviation[:, None, None], axis=0)
+            if previous is not None and np.array_equal(inside, previous):
+                break
+            previous = inside
+        else:
+            raise ValueError("second moments do not settle on this angle grid")
+        if inside[[0, -1]].any() or inside[:, [0, -1]].any():
+            raise ValueError(
+                "angle window is too narrow for second moments; pass wider angles "
+                "to solve_far_field"
+            )
+        area = (np.array(self.spread) * deviation) ** 2 - np.square(self.covariance)
+        x, y = 4 * math.pi * np.sqrt(area)
+        return float(x), float(y)
 
     def _check_steps(self) -> None:
         """Raise if the angle steps cannot resolve the diffraction limit."""
@@ -81,15 +141,24 @@ class FarField:
                     "angles in solve_far_field"
                 )
 
-    def divergence(self) -> tuple[float, float]:
+    def _solid(self) -> np.ndarray:
+        """Solid angle per d(theta_x) d(theta_y)."""
+        tx, ty = np.tan(self.theta_x), np.tan(self.theta_y)[:, None]
+        return (1 + tx**2) * (1 + ty**2) / (1 + tx**2 + ty**2) ** 1.5
+
+    def divergence(self, level: float = 0.5) -> tuple[float, float]:
         """Full widths in radians of the cuts theta_y = 0 and theta_x = 0.
 
-        Each width spans the outermost crossings of half the largest sampled
-        intensity, so it gives the outer diameter of a ring. Crossings are
+        Each width spans the outermost crossings of level times the largest
+        sampled intensity, so it gives the outer diameter of a ring. The default
+        is the full width at half maximum. exp(-2) gives the 1/e^2 width, which
+        includes side lobes that exceed that level. Crossings are
         linearly interpolated. Both angle grids must be increasing, contain
         zero, extend past the crossings and have steps of at most a quarter of
         resolution.
         """
+        if not 0 < level < 1:
+            raise ValueError("level must lie between 0 and 1")
         self._check_steps()
         total = self.intensity
         widths = []
@@ -100,10 +169,10 @@ class FarField:
             zero = np.argmin(abs(other))
             if abs(other[zero]) > 1e-12:
                 raise ValueError("angles must contain zero")
-            values = rows[zero] - 0.5
+            values = rows[zero] - level
             above = np.flatnonzero(values >= 0)
             if not above.size:
-                raise ValueError("cut never reaches half of the peak intensity")
+                raise ValueError("cut never reaches this level of the peak intensity")
             first, last = above[0], above[-1]
             if first == 0 or last == len(angles) - 1:
                 raise ValueError("angle window is too narrow for the beam")
@@ -187,4 +256,28 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
     emitted = np.sum(abs(near) ** 2) * (length / n) ** 2
     density = (peak * coefficients.wavenumber / math.tau) ** 2 / emitted
     share = mode.surface_loss / 2 / mode.power_loss if mode.power_loss else math.nan
-    return FarField(theta_x, theta_y, *(fields / peak), resolution, density * share)
+    power = np.sum(abs(near) ** 2, axis=0)
+    centers = np.arange(n) - (n - 1) / 2
+    spread, covariance = [], []
+    for profile, field in (
+        (power.sum(axis=0), near),
+        (power.sum(axis=1), near.swapaxes(1, 2)),
+    ):
+        mean = np.average(centers, weights=profile)
+        # Why: Each cell adds the variance 1/12 of its own uniform field.
+        variance = np.average((centers - mean) ** 2, weights=profile) + 1 / 12
+        spread.append(math.sqrt(variance) / n / resolution)
+        # Why: The phase of a stepwise field turns only between cells, and
+        # Why: Im(E* dE/dx) there is the mean direction of the light times k.
+        turn = np.sum(field[..., :-1].conj() * field[..., 1:], axis=(0, 1)).imag
+        slope = (centers[1:] - 0.5 - mean) @ turn / profile.sum()
+        covariance.append(float(slope) / math.tau)
+    return FarField(
+        theta_x,
+        theta_y,
+        *(fields / peak),
+        resolution,
+        density * share,
+        (spread[0], spread[1]),
+        (covariance[0], covariance[1]),
+    )

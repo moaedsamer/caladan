@@ -28,6 +28,7 @@
 - `FiniteMode` splits its power loss into `edge_loss` and `surface_loss`, and gives the `surface_fraction`.
 - `solve_lasing` finds the resolved modes with the lowest loss, the margin between them and the grid error, without a target.
 - `FarField.radiant_intensity(power)` gives the beam in power per steradian and `FarField.power_fraction()` the share of the lost power it carries, so beams of different modes can be compared and added.
+- `FarField.quality()` returns M² along x and y, `divergence(level)` measures widths at any level such as 1/e², and `power_fraction(half_angle)` gives the power within a cone.
 
 ### Changed
 

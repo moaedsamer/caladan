@@ -1,9 +1,11 @@
 import math
 import unittest
+from dataclasses import replace
 
 import numpy as np
 from scipy.constants import c
 from scipy.integrate import quad, trapezoid
+from scipy.optimize import brentq
 
 import caladan as cal
 from benchmarks.liang_2012.device import structure
@@ -195,6 +197,77 @@ class TransformTests(unittest.TestCase):
         self.assertLess(beam.intensity[0, 1], 1e-30)
         beam = cal.solve_far_field(mode, [0], [0, math.pi / 6])
         self.assertLess(beam.intensity[1, 0], 1e-30)
+
+    def test_gaussian_beam(self):
+        k = 6e6
+        length = 300e-6
+        n = 100
+        waist = np.array([length / 8, length / 12])
+        cells = ((np.arange(n) + 0.5) / n - 0.5) * length
+        x, y = np.meshgrid(cells, cells)
+        fields = np.zeros((4, n, n))
+        fields[0] = np.exp(-((x / waist[0]) ** 2) - (y / waist[1]) ** 2)
+        waves = [[0] * 4, [1, 0, 0, 0]]
+        mode = uniform_mode(synthetic(waves, k), fields, length)
+        theta = np.linspace(-0.05, 0.05, 401)
+        beam = cal.solve_far_field(mode, theta, theta)
+        # Reference: Siegman, Lasers, Sec. 17.1. The 1/e^2 half angle is
+        # Reference: lambda / (pi w), and M^2 = 1.
+        angles = 2 / (k * waist)
+        np.testing.assert_allclose(beam.quality(), 1, atol=2e-3)
+        np.testing.assert_allclose(beam.divergence(math.exp(-2)), 2 * angles, rtol=2e-3)
+        np.testing.assert_allclose(
+            beam.divergence(), math.sqrt(2 * math.log(2)) * angles, rtol=2e-3
+        )
+        # Why: A curved phase moves the waist off the surface and leaves M^2 at 1.
+        curved = fields * np.exp(1j * (x / waist[0]) ** 2 - 0.5j * (y / waist[1]) ** 2)
+        mode = uniform_mode(synthetic(waves, k), curved, length)
+        beam = cal.solve_far_field(mode, theta, theta)
+        self.assertGreater(beam.covariance[0], 0)
+        self.assertLess(beam.covariance[1], 0)
+        np.testing.assert_allclose(beam.quality(), 1, atol=1e-2)
+        fields[0] = np.exp(-(x**2 + y**2) / waist[0] ** 2)
+        mode = uniform_mode(synthetic(waves, k), fields, length)
+        beam = replace(cal.solve_far_field(mode, theta, theta), peak=1.0)
+        for cone in (0.5 * angles[0], angles[0], 2 * angles[0]):
+            fraction = beam.power_fraction(cone) / beam.power_fraction()
+            expected = 1 - math.exp(-2 * (cone / angles[0]) ** 2)
+            self.assertAlmostEqual(fraction, expected, delta=1e-3)
+        for bad in (0, -0.01, 0.06, math.nan):
+            with self.assertRaisesRegex(ValueError, "half_angle"):
+                beam.power_fraction(bad)
+
+    def test_quality_of_a_uniform_aperture(self):
+        k = 6e6
+        length = 200e-6
+        fields = np.zeros((4, 2, 2))
+        fields[0] = 1
+        waves = [[0] * 4, [1, 0, 0, 0]]
+        mode = uniform_mode(synthetic(waves, k), fields, length)
+
+        def excess(deviation):
+            edge = 6 * deviation
+            top = quad(lambda u: math.sin(math.pi * u) ** 2, 0, edge)[0]
+            power = quad(lambda u: np.sinc(u) ** 2, 0, edge)[0]
+            return top / math.pi**2 / power - deviation**2
+
+        # Why: The window of six deviations must hold the deviation it gives.
+        deviation = brentq(excess, 0.3, 2)
+        expected = 4 * math.pi * deviation / math.sqrt(12)
+        for beam in (
+            cal.solve_far_field(mode),
+            cal.solve_far_field(mode, *[np.linspace(-0.08, 0.08, 1601)] * 2),
+        ):
+            np.testing.assert_allclose(beam.quality(), expected, rtol=0.02)
+        level = brentq(lambda u: np.sinc(u) ** 2 - math.exp(-2), 0.5, 0.99)
+        expected = 2 * math.asin(level * math.tau / (k * length))
+        np.testing.assert_allclose(beam.divergence(math.exp(-2)), expected, rtol=1e-3)
+        for bad in (0, 1, math.nan):
+            with self.assertRaisesRegex(ValueError, "level"):
+                beam.divergence(bad)
+        narrow = np.linspace(-0.01, 0.01, 201)
+        with self.assertRaisesRegex(ValueError, "too narrow"):
+            cal.solve_far_field(mode, narrow, narrow).quality()
 
     def test_automatic_grid_follows_a_tilted_beam(self):
         k = 6e6
