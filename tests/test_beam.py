@@ -280,7 +280,7 @@ class TransformTests(unittest.TestCase):
         beam = cal.solve_far_field(uniform_mode(synthetic(waves, k), fields, length))
         column = np.argmax(np.max(beam.intensity, axis=0))
         self.assertAlmostEqual(
-            math.sin(beam.theta_x[column]) / beam.resolution, 11, delta=0.1
+            math.sin(beam.theta_x[column]) / beam.resolution[0], 11, delta=0.1
         )
         # Why: A cavity of one wavelength reaches grazing angles.
         fields = np.ones((4, 4, 4))
@@ -432,7 +432,7 @@ class LiangBeamTests(unittest.TestCase):
     def test_beam_carries_the_upward_surface_loss(self):
         for shape in ("CC", "ET"):
             mode = self.modes[shape, 28]
-            limit = cal.solve_far_field(mode).resolution
+            limit = cal.solve_far_field(mode).resolution[0]
             captured = []
             for reach in (8, 16, 32):
                 theta = np.arcsin(np.arange(-4 * reach, 4 * reach + 1) * limit / 4)
@@ -447,7 +447,7 @@ class LiangBeamTests(unittest.TestCase):
 
     def test_power_needs_resolved_angles(self):
         mode = self.modes["ET", 28]
-        limit = cal.solve_far_field(mode).resolution
+        limit = cal.solve_far_field(mode).resolution[0]
         # Why: Steps of 1.8 diffraction limits doubled the power of a 1 mm cavity.
         fine = np.arange(-32, 33) * limit / 4
         for bad, message in (

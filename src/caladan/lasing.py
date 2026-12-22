@@ -1,4 +1,4 @@
-"""Search for the lowest-loss modes of a finite square cavity."""
+"""Search for the lowest-loss modes of a finite cavity."""
 
 from __future__ import annotations
 
@@ -11,8 +11,18 @@ from scipy.linalg import eig, solve
 from scipy.ndimage import map_coordinates
 
 from .coupling import Coupling
-from .finite import FiniteMode, _edges, _faces, _upstream, solve_finite
-from .geometry import Structure, _integer, _positive
+from .finite import (
+    FiniteMode,
+    _edges,
+    _faces,
+    _lengths,
+    _scale,
+    _sections,
+    _slopes,
+    _upstream,
+    solve_finite,
+)
+from .geometry import Structure, _integer
 from .mode import BraggReference
 
 # Why: The full spectrum on this grid takes under a second and resolves four periods.
@@ -24,7 +34,7 @@ class LasingModes:
     """Resolved modes in order of power loss, starting with the lasing mode.
 
     grid_errors estimates the error of each power loss from the finite number of
-    sections, in inverse metres.
+    sections, in inverse metres. For a pair of sections it uses the smaller one.
     """
 
     modes: tuple[FiniteMode, ...]
@@ -81,17 +91,18 @@ def solve_threshold_gain(
     return ThresholdGain(mode.power_loss, mode.power_loss / confinement, confinement)
 
 
-def _spectrum(coupling: Coupling, length: float, edges) -> list[FiniteMode]:
+def _spectrum(coupling: Coupling, length, edges) -> list[FiniteMode]:
     """Return every mode on the coarse grid."""
     n = COARSE
     # Why: With lossless mirrors, a mode that alternates from face to face has an
     # Why: infinite detuning. This keeps it finite and far away.
     edges = edges * (1 - 1e-9)
-    upstream = _upstream(n, edges).toarray()
+    upstream = _upstream(n, n, edges).toarray()
     identity = np.eye(4 * n * n)
-    operator = np.kron(length * coupling.total, np.eye(n * n)).astype(complex)
+    slopes = _slopes(_lengths(length), n, n)[:, None]
+    operator = np.kron(_scale(length) * coupling.total, np.eye(n * n)).astype(complex)
     # Reference: Liang 2012 Eqs. 21-22, solved for the cell averages.
-    operator -= 2j * n * solve(identity + upstream, identity - upstream)
+    operator -= 2j * slopes * solve(identity + upstream, identity - upstream)
     values, vectors = eig(operator)
     faces = solve((identity + upstream) / 2, vectors)
     return [
@@ -109,9 +120,10 @@ def _spectrum(coupling: Coupling, length: float, edges) -> list[FiniteMode]:
 
 def _sample(mode: FiniteMode) -> np.ndarray:
     """Return the unit-norm envelope at the cell centers of the coarse grid."""
-    n = mode.fields.shape[-1]
-    centers = (np.arange(COARSE) + 0.5) * n / COARSE - 0.5
-    grid = np.meshgrid(centers, centers, indexing="ij")
+    centers = [
+        (np.arange(COARSE) + 0.5) * n / COARSE - 0.5 for n in mode.fields.shape[1:]
+    ]
+    grid = np.meshgrid(*centers, indexing="ij")
     sample = np.stack(
         [map_coordinates(f, grid, order=1, mode="nearest") for f in mode.fields]
     )
@@ -133,27 +145,27 @@ def _is_new(mode: FiniteMode, found: list[FiniteMode]) -> bool:
 
 def solve_lasing(
     coupling: Coupling,
-    length: float,
+    length: float | tuple[float, float],
     *,
     count: int = 2,
-    sections: int = 28,
+    sections: int | tuple[int, int] = 28,
     reflectivity: complex | tuple[complex, ...] = 0,
 ) -> LasingModes:
-    """Find the count resolved modes with the lowest loss on a square cavity.
+    """Find the count resolved modes with the lowest loss on a finite cavity.
 
-    length is the side of the square in metres. The full spectrum on a grid of 14
-    sections locates every candidate, so no target is needed. Each is then solved
-    with the given number of sections, at least 20. Modes that
-    FiniteMode.resolved rejects are left out. reflectivity describes the edges as in
-    solve_finite. Raise RuntimeError if a mode cannot be followed from one grid to the
-    other.
+    length is the side of a square in metres, or a pair (x, y) for a rectangle, and
+    sections likewise. The full spectrum on a grid of 14 × 14 sections locates every
+    candidate, so no target is needed. Each is then solved with the given number of
+    sections, at least 20. Modes that FiniteMode.resolved rejects are left out.
+    reflectivity describes the edges as in solve_finite. Raise RuntimeError if a
+    mode cannot be followed from one grid to the other.
 
     Between band-edge modes and cell-to-cell modes lies a gradual series, so the
     limit in FiniteMode.resolved can decide which mode comes second.
     """
-    _positive(length, "length")
+    _lengths(length)
     count = _integer(count, "count", 2, 20)
-    sections = _integer(sections, "sections", 20)
+    finest = _sections(sections, 20)
     edges = _edges(reflectivity)
     # Why: The coarse grid makes a valid mode look rougher, so only the size of the
     # Why: dropped detuning can rule it out here, with room for the grid error.
@@ -174,7 +186,7 @@ def solve_lasing(
         for mode in solve_finite(
             coupling,
             length,
-            sections=sections,
+            sections=finest,
             target=start.value,
             count=4,
             reflectivity=tuple(edges),
@@ -208,5 +220,5 @@ def solve_lasing(
             )
         # Why: The grid is second-order accurate, so its error falls as 1/sections^2.
         change = abs(mode.power_loss - start.power_loss)
-        errors.append(change / ((sections / COARSE) ** 2 - 1))
+        errors.append(change / ((min(finest) / COARSE) ** 2 - 1))
     return LasingModes(modes, tuple(errors))

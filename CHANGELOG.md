@@ -38,9 +38,11 @@
 - `benchmarks/rcwa` compares the radiation of a PCSEL near an air surface with RCWA.
 - `solve_coupling` accepts several patterned layers, for stacked patterns and holes that change with depth.
 - `solve_finite` and `solve_lasing` accept a complex `reflectivity` for the cavity edges, one for all or one per side.
+- `solve_finite` and `solve_lasing` accept a pair of sides and of section counts for rectangular cavities. `FiniteMode` has `sides`, `scale` and `detuning`.
 
 ### Changed
 
+- `FarField.resolution` is a pair (x, y). For a square, use `resolution[0]`.
 - Comparisons with published results now live in `benchmarks/`, one directory per paper. See `benchmarks/README.md` for how to run them.
 - Caladan now uses Python, NumPy and SciPy. Contributors can install the project with `python -m pip install -e .` without building a Rust extension.
 - `solve_far_field(mode, theta_x, theta_y)` takes the coupling from the mode, so a beam cannot mix two devices. Remove the first argument from existing calls. `FiniteMode` has a new `coupling` field.

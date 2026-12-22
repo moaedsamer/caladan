@@ -1,5 +1,6 @@
-"""Staggered open square cavity in the exp(-i omega t) convention."""
+"""Staggered rectangular cavity in the exp(-i omega t) convention."""
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,21 +21,38 @@ class FiniteMode:
     α is an amplitude loss. Gain and absorption are usually quoted for power,
     which decays at 2α. Use power_loss to compare with them.
 
-    length is the side of the square in metres. coupling is the one solved, so
-    later steps cannot mix two devices. Components are Rx, Sx, Ry, Sy. Each array uses [y, x] indexing.
+    length is the side of a square in metres, or the sides of a rectangle along x
+    and y. L in the value is scale, which is their geometric mean. coupling is the
+    one solved, so later steps cannot mix two devices. Components are Rx, Sx, Ry,
+    Sy. Each array uses [y, x] indexing.
     """
 
     value: complex
     faces: tuple[np.ndarray, ...]
     fields: np.ndarray
     residual: float
-    length: float
+    length: float | tuple[float, float]
     coupling: Coupling
+
+    @property
+    def sides(self) -> tuple[float, float]:
+        """Lengths along x and y in metres."""
+        return _pair(self.length)
+
+    @property
+    def scale(self) -> float:
+        """Length L in the value (δ − iα)L: the geometric mean of the sides."""
+        return _scale(self.length)
+
+    @property
+    def detuning(self) -> float:
+        """Detuning δ in inverse metres."""
+        return self.value.real / self.scale
 
     @property
     def amplitude_loss(self) -> float:
         """Amplitude attenuation α in inverse metres, including edge loss."""
-        return -self.value.imag / self.length
+        return -self.value.imag / self.scale
 
     @property
     def power_loss(self) -> float:
@@ -59,9 +77,10 @@ class FiniteMode:
 
     def _flux(self, edges) -> float:
         # Reference: Liang 2012 Eqs. 28-29, on the faces and cells of the grid.
-        power = sum(np.vdot(face, face).real for face in edges)
-        cell = self.length / self.fields.shape[-1]
-        return float(power / np.vdot(self.fields, self.fields).real / cell)
+        power = [np.vdot(face, face).real for face in edges]
+        dx, dy = self._cell
+        total = (power[0] + power[1]) / dx + (power[2] + power[3]) / dy
+        return float(total / np.vdot(self.fields, self.fields).real)
 
     @property
     def upward_loss(self) -> float:
@@ -124,6 +143,13 @@ class FiniteMode:
         """Power taken by edges, surfaces and net absorption, in inverse metres."""
         return self.edge_loss + self.surface_loss + max(self.absorption_loss, 0.0)
 
+    @property
+    def _cell(self) -> tuple[float, float]:
+        """Sides of a grid cell along x and y in metres."""
+        x, y = self.sides
+        rows, columns = self.fields.shape[-2:]
+        return x / columns, y / rows
+
     def _steps(self) -> tuple[float, float]:
         """Return Σ|Δf|² / Σ|f|² between neighboring cells along y and x."""
         power = np.sum(abs(self.fields) ** 2)
@@ -150,8 +176,8 @@ class FiniteMode:
         """
         if self.coupling.beta is None:
             raise ValueError("mode.coupling lacks beta; use solve_coupling")
-        cell = self.length / self.fields.shape[-1]
-        return float(sum(self._steps()) / cell**2 / (2 * self.coupling.beta))
+        (dx, dy), (y, x) = self._cell, self._steps()
+        return float((x / dx**2 + y / dy**2) / (2 * self.coupling.beta))
 
     @property
     def resolved(self) -> bool:
@@ -263,7 +289,7 @@ def _nearest(operator, average, target, offset, count):
     return sorted(solutions, key=lambda s: abs(s[0] - target))
 
 
-def _fix_basis(solutions, operator, average, n):
+def _fix_basis(solutions, operator, average, nx, ny):
     """Orthonormalize degenerate modes and fix every phase, as in solve_finite."""
     groups = []
     for solution in solutions:
@@ -274,10 +300,10 @@ def _fix_basis(solutions, operator, average, n):
                 break
         else:
             groups.append([solution])
-    center = (np.arange(n) + 0.5) / n
-    envelope = np.exp(center[:, None] / 2 + center)
+    x, y = ((np.arange(n) + 0.5) / n for n in (nx, ny))
+    envelope = np.exp(y[:, None] / 2 + x)
     reference = np.multiply.outer([1, 2, 4, 8], envelope).ravel()
-    along_x = np.repeat([1.0, 1.0, 0.0, 0.0], n * n)
+    along_x = np.repeat([1.0, 1.0, 0.0, 0.0], nx * ny)
     fixed = []
     for group in groups:
         vectors = np.column_stack([v for _, v, _ in group])
@@ -293,6 +319,39 @@ def _fix_basis(solutions, operator, average, n):
     return fixed
 
 
+def _pair(value) -> tuple:
+    """Return the values along x and y, which are equal if only one is given."""
+    if np.ndim(value) == 0:
+        return value, value
+    if np.shape(value) != (2,):
+        raise ValueError("expected one value or a pair (x, y)")
+    return tuple(value)
+
+
+def _scale(length) -> float:
+    return math.sqrt(math.prod(_pair(length)))
+
+
+def _lengths(length) -> tuple[float, float]:
+    x, y = _pair(length)
+    for side in (x, y):
+        _positive(side, "length")
+    # Why: A copy keeps results valid if the caller changes its list or array.
+    return float(x), float(y)
+
+
+def _sections(sections, least: int) -> tuple[int, int]:
+    x, y = (_integer(n, "sections", least) for n in _pair(sections))
+    return x, y
+
+
+def _slopes(sides, nx: int, ny: int) -> np.ndarray:
+    """Return the factor of each wave's difference between faces, per scale."""
+    x, y = sides
+    scale = _scale(sides)
+    return np.repeat([nx * scale / x, ny * scale / y], 2 * nx * ny)
+
+
 def _edges(reflectivity) -> np.ndarray:
     """Return the amplitude reflectivity of the left, right, lower and upper edge."""
     edges = np.array(reflectivity, dtype=complex)
@@ -305,19 +364,18 @@ def _edges(reflectivity) -> np.ndarray:
     return np.broadcast_to(edges, 4)
 
 
-def _upstream(n: int, edges: np.ndarray):
+def _upstream(nx: int, ny: int, edges: np.ndarray):
     """Map the downstream face of each cell to the one that feeds it."""
     # Reference: Liang 2012 Eqs. 21-22. Empty shift rows have no neighbor.
-    shift = sparse.diags(np.ones(n - 1), -1)
-    x = sparse.kron(sparse.eye(n), shift)
-    y = sparse.kron(shift, sparse.eye(n))
-    cells = np.arange(4 * n * n).reshape(4, n, n)
+    x = sparse.kron(sparse.eye(ny), sparse.diags(np.ones(nx - 1), -1))
+    y = sparse.kron(sparse.diags(np.ones(ny - 1), -1), sparse.eye(nx))
+    cells = np.arange(4 * nx * ny).reshape(4, ny, nx)
     rx, sx, ry, sy = cells
     # Why: At an edge, the wave that leaves feeds the one that enters.
-    entering = np.stack([rx[:, 0], sx[:, -1], ry[0], sy[-1]])
-    leaving = np.stack([sx[:, 0], rx[:, -1], sy[0], ry[-1]])
+    entering = np.concatenate([rx[:, 0], sx[:, -1], ry[0], sy[-1]])
+    leaving = np.concatenate([sx[:, 0], rx[:, -1], sy[0], ry[-1]])
     returned = sparse.coo_matrix(
-        (np.repeat(edges, n), (entering.ravel(), leaving.ravel())),
+        (np.repeat(edges, (ny, ny, nx, nx)), (entering, leaving)),
         shape=(cells.size,) * 2,
     )
     return (sparse.block_diag([x, x.T, y, y.T]) + returned).tocsr()
@@ -337,14 +395,18 @@ def _faces(waves: np.ndarray, edges: np.ndarray) -> tuple[np.ndarray, ...]:
 
 def solve_finite(
     coefficients: Coupling,
-    length: float,
+    length: float | tuple[float, float],
     *,
-    sections: int,
+    sections: int | tuple[int, int],
     target: complex,
     count: int = 1,
     reflectivity: complex | tuple[complex, ...] = 0,
 ) -> tuple[FiniteMode, ...]:
-    """Find count modes nearest dimensionless target on a square of side length (m).
+    """Find count modes nearest dimensionless target on a cavity of side length (m).
+
+    length and sections are one number for a square, or a pair (x, y) for a
+    rectangle. The target and the value of a mode are (δ − iα)L, where L is the side
+    of a square and the geometric mean of the sides of a rectangle.
 
     Use sections cells per side. The downstream face vector has unit norm.
     Every returned mode has a relative residual below 1e-9. Raise RuntimeError
@@ -361,9 +423,11 @@ def solve_finite(
     orthonormal, starting with the one that has the most power in Rx and Sx.
     Request the whole group, because count can cut through it.
     """
-    _positive(length, "length")
-    n = _integer(sections, "sections", 2)
-    count = _integer(count, "count", 1, 4 * n * n - 2)
+    sides = _lengths(length)
+    size = sides if np.ndim(length) else length
+    nx, ny = _sections(sections, 2)
+    cells = nx * ny
+    count = _integer(count, "count", 1, 4 * cells - 2)
     matrix = coefficients.total
     if (
         matrix.shape != (4, 4)
@@ -373,16 +437,17 @@ def solve_finite(
         raise ValueError("expected finite 4 × 4 coupling and finite target")
 
     edges = _edges(reflectivity)
-    upstream = _upstream(n, edges)
-    identity = sparse.eye(4 * n * n)
+    upstream = _upstream(nx, ny, edges)
+    identity = sparse.eye(4 * cells)
     average = (identity + upstream) * 0.5
-    coupling = sparse.kron(length * matrix, sparse.eye(n * n), format="csr")
-    operator = coupling @ average - 1j * n * (identity - upstream)
+    slopes = sparse.diags(_slopes(sides, nx, ny))
+    coupling = sparse.kron(_scale(sides) * matrix, sparse.eye(cells), format="csr")
+    operator = coupling @ average - 1j * slopes @ (identity - upstream)
 
     # Why: On an eigenvalue, one root of the inverse dwarfs the others and hides them.
     for offset in (0, 1e-6, 1e-4):
         solutions = _nearest(operator, average, target, offset, count)
-        solutions = _fix_basis(solutions, operator, average, n)
+        solutions = _fix_basis(solutions, operator, average, nx, ny)
         if solutions and max(s[2] for s in solutions) < RESIDUAL_LIMIT:
             break
     else:
@@ -392,8 +457,8 @@ def solve_finite(
         )
     modes = []
     for value, v, residual in solutions:
-        cells = average @ v
-        faces = _faces(v.reshape(4, n, n), edges)
-        fields = cells.reshape(4, n, n)
-        modes.append(FiniteMode(value, faces, fields, residual, length, coefficients))
+        inside = average @ v
+        faces = _faces(v.reshape(4, ny, nx), edges)
+        fields = inside.reshape(4, ny, nx)
+        modes.append(FiniteMode(value, faces, fields, residual, size, coefficients))
     return tuple(modes)

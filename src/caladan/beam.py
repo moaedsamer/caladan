@@ -1,4 +1,4 @@
-"""Far field of a finite square cavity in the exp(-i omega t) convention."""
+"""Far field of a finite cavity in the exp(-i omega t) convention."""
 
 import math
 from dataclasses import dataclass
@@ -8,8 +8,7 @@ from scipy.integrate import trapezoid
 from scipy.interpolate import RectBivariateSpline
 from scipy.special import roots_legendre
 
-from .finite import FiniteMode
-from .geometry import _positive
+from .finite import FiniteMode, _lengths
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -20,11 +19,12 @@ class FarField:
     along (tan theta_x, tan theta_y, 1). The components use [theta_y, theta_x]
     indexing. They share one real scale that makes the largest total intensity on
     the sampled grid equal to one. resolution is the diffraction limit
-    wavelength / length of the cavity. peak is the power per steradian where the
-    intensity is one, as a fraction of all the power the mode loses through its
-    edges, both surfaces and net absorption. It is nan without surface loss. spread
-    holds the standard deviations of the emitted power along x and y in wavelengths,
-    and covariance those of position with direction, which a flat phase makes zero.
+    wavelength / length of the cavity along x and y. peak is the power per steradian
+    where the intensity is one, as a fraction of all the power the mode loses
+    through its edges, both surfaces and net absorption. It is nan without surface
+    loss. spread holds the standard deviations of the emitted power along x and y in
+    wavelengths, and covariance those of position with direction, which a flat phase
+    makes zero.
     """
 
     theta_x: np.ndarray
@@ -32,7 +32,7 @@ class FarField:
     x: np.ndarray
     y: np.ndarray
     z: np.ndarray
-    resolution: float
+    resolution: tuple[float, float]
     peak: float
     spread: tuple[float, float]
     covariance: tuple[float, float]
@@ -59,7 +59,7 @@ class FarField:
 
         half_angle limits it to a cone around the surface normal, in radians.
         Without a cone it approaches the share of upward_loss as the window
-        grows. The side lobes of the square aperture leave a tail that falls as
+        grows. The side lobes of the aperture leave a tail that falls as
         one over the width of the window. The automatic angles miss up to 3% for
         modes A to C of the Liang 2012 cavities, and more if the beam is wider. The
         limit does not hold for cavities only a few wavelengths wide.
@@ -73,19 +73,21 @@ class FarField:
         edges = (*self.theta_x[[0, -1]], *self.theta_y[[0, -1]])
         if not 0 < half_angle <= min(-edges[0], edges[1], -edges[2], edges[3]):
             raise ValueError("half_angle must be positive and inside the angle window")
-        nodes, weights = roots_legendre(max(32, 2 * len(self.theta_x)))
-        polar = half_angle * (nodes + 1) / 2
-        around = math.tau * np.arange(4 * len(nodes))[:, None] / (4 * len(nodes))
+        reach = math.tan(half_angle)
+        # Why: With tan(theta_y) = reach sin(a) and tan(theta_x) = reach cos(a) b, the
+        # Why: cone is a rectangle in a and b, and each side needs only its own grid.
+        (b, along), (a, around) = (
+            roots_legendre(max(32, 2 * len(angles)))
+            for angles in (self.theta_x, self.theta_y)
+        )
+        a, around = math.pi / 2 * a[:, None], math.pi / 2 * around
+        tx, ty = reach * np.cos(a) * b, reach * np.sin(a)
         surface = RectBivariateSpline(
             self.theta_y, self.theta_x, self.radiant_intensity()
         )
-        values = surface.ev(
-            np.arctan(np.tan(polar) * np.sin(around)),
-            np.arctan(np.tan(polar) * np.cos(around)),
-        )
-        return float(
-            math.pi * half_angle * np.mean(values, axis=0) @ (weights * np.sin(polar))
-        )
+        values = surface.ev(np.arctan(ty), np.arctan(tx)) / (1 + tx**2 + ty**2) ** 1.5
+        rows = (reach * np.cos(a)) ** 2 * values
+        return float(around @ rows @ along)
 
     def quality(self) -> tuple[float, float]:
         """Beam quality factors M^2 along x and y from second moments.
@@ -127,18 +129,20 @@ class FarField:
 
     def _check_steps(self) -> None:
         """Raise if the angle steps cannot resolve the diffraction limit."""
-        for angles in (self.theta_x, self.theta_y):
+        for angles, limit in zip(
+            (self.theta_x, self.theta_y), self.resolution, strict=True
+        ):
             steps = np.diff(angles)
             # Why: Interpolation breaks down between almost equal angles.
-            if not steps.size or np.min(steps) < 1e-6 * self.resolution:
+            if not steps.size or np.min(steps) < 1e-6 * limit:
                 raise ValueError("angles must be distinct and increasing")
             # Why: At a quarter, the widths of the Liang 2012 beams are within 2% of
             # Why: a dense grid. At a half the error reaches 14%, and at one 59%.
-            if np.max(np.diff(np.sin(angles))) > 0.2501 * self.resolution:
+            if np.max(np.diff(np.sin(angles))) > 0.2501 * limit:
                 # Why: The margin of 1% keeps the rounded step below the limit.
                 raise ValueError(
                     "angle steps are too coarse for this cavity; use at most "
-                    f"{math.degrees(self.resolution / 4.04):.3g} degrees or omit the "
+                    f"{math.degrees(limit / 4.04):.3g} degrees or omit the "
                     "angles in solve_far_field"
                 )
 
@@ -205,19 +209,20 @@ def _transform(q, step, n):
 
 def _grid(near, resolution):
     """Return symmetric angles that cover and resolve the beam of a near field."""
-    n = near.shape[-1]
     spectrum = np.sum(abs(np.fft.fft2(near)) ** 2, axis=0)
     rows, columns = np.nonzero(spectrum >= spectrum.max() / 2)
-    orders = abs(np.fft.fftfreq(n, 1 / n))
     # Why: Eight diffraction limits past the main lobes hold the first side lobes.
-    reach = max(orders[rows].max(), orders[columns].max()) + 8
-    limit = math.asin(min(reach * resolution, 0.95))
-    steps = math.ceil(8 * limit / resolution)
-    return np.linspace(-limit, limit, 2 * steps + 1)
+    reach = []
+    for n, bins in ((near.shape[2], columns), (near.shape[1], rows)):
+        orders = abs(np.fft.fftfreq(n, 1 / n))
+        reach.append(orders[bins].max() + 8)
+    limit = math.asin(min(max(np.multiply(reach, resolution)), 0.95))
+    steps = (math.ceil(8 * limit / step) for step in resolution)
+    return [np.linspace(-limit, limit, 2 * n + 1) for n in steps]
 
 
 def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
-    """Transform the emitted field of a mode over its square aperture.
+    """Transform the emitted field of a mode over its aperture.
 
     The emitted wave amplitudes come from the coupling stored on the mode.
 
@@ -228,23 +233,25 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
     Omitted angles are chosen from the cavity size and wavelength, with steps of
     an eighth of the diffraction limit.
     """
-    coefficients, length = mode.coupling, mode.length
-    _positive(length, "mode length")
+    coefficients = mode.coupling
+    sides = _lengths(mode.length)
     if coefficients.waves is None or coefficients.wavenumber is None:
         raise ValueError("mode.coupling lacks emitted waves; use solve_coupling")
-    n = mode.fields.shape[-1]
+    dx, dy = mode._cell
+    ny, nx = mode.fields.shape[-2:]
     near = np.tensordot(coefficients.waves, mode.fields, axes=1)
-    resolution = math.tau / (coefficients.wavenumber * length)
+    x, y = (math.tau / (coefficients.wavenumber * side) for side in sides)
+    resolution = x, y
     automatic = _grid(near, resolution)
-    theta_x = automatic if theta_x is None else _angles(theta_x, "theta_x")
-    theta_y = automatic if theta_y is None else _angles(theta_y, "theta_y")
+    theta_x = automatic[0] if theta_x is None else _angles(theta_x, "theta_x")
+    theta_y = automatic[1] if theta_y is None else _angles(theta_y, "theta_y")
     tx, ty = np.tan(theta_x), np.tan(theta_y)
     fields = np.empty((3, len(ty), len(tx)), complex)
     for i, slope in enumerate(ty):
         cosine = 1 / np.sqrt(1 + tx**2 + slope**2)
         q = coefficients.wavenumber * cosine
-        ax = _transform(q * tx, length / n, n)
-        ay = _transform(q * slope, length / n, n)
+        ax = _transform(q * tx, dx, nx)
+        ay = _transform(q * slope, dy, ny)
         # Reference: Jackson, Classical Electrodynamics, Eq. 10.109. At small angles
         # Reference: this is Eq. 4.24 of the Liang 2012 thesis for exp(-i omega t).
         fields[:2, i] = cosine * np.sum((ay @ near) * ax, axis=2)
@@ -254,20 +261,21 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
         raise ValueError("mode emits no finite field at the sampled angles")
     # Why: Parseval's theorem shares the power out over k^2 / 4 pi^2 times the solid
     # Why: angle.
-    emitted = np.sum(abs(near) ** 2) * (length / n) ** 2
+    emitted = np.sum(abs(near) ** 2) * dx * dy
     density = (peak * coefficients.wavenumber / math.tau) ** 2 / emitted
     share = mode.upward_loss / mode._lost if mode.surface_loss > 0 else math.nan
     power = np.sum(abs(near) ** 2, axis=0)
-    centers = np.arange(n) - (n - 1) / 2
     spread, covariance = [], []
-    for profile, field in (
-        (power.sum(axis=0), near),
-        (power.sum(axis=1), near.swapaxes(1, 2)),
+    for profile, field, limit in (
+        (power.sum(axis=0), near, resolution[0]),
+        (power.sum(axis=1), near.swapaxes(1, 2), resolution[1]),
     ):
+        n = len(profile)
+        centers = np.arange(n) - (n - 1) / 2
         mean = np.average(centers, weights=profile)
         # Why: Each cell adds the variance 1/12 of its own uniform field.
         variance = np.average((centers - mean) ** 2, weights=profile) + 1 / 12
-        spread.append(math.sqrt(variance) / n / resolution)
+        spread.append(math.sqrt(variance) / n / limit)
         # Why: The phase of a stepwise field turns only between cells, and
         # Why: Im(E* dE/dx) there is the mean direction of the light times k.
         turn = np.sum(field[..., :-1].conj() * field[..., 1:], axis=(0, 1)).imag
