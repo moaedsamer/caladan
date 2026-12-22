@@ -1,6 +1,7 @@
 """Periodic optical structures for PCSEL modeling."""
 
 from .beam import FarField, solve_far_field
+from .carriers import GainMedium
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
 from .geometry import (
@@ -33,6 +34,7 @@ __all__ = [
     "EquilateralTriangle",
     "FarField",
     "FiniteMode",
+    "GainMedium",
     "Incidence",
     "Lattice",
     "LasingModes",

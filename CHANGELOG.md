@@ -39,6 +39,7 @@
 - `solve_coupling` accepts several patterned layers, for stacked patterns and holes that change with depth.
 - `solve_finite` and `solve_lasing` accept a complex `reflectivity` for the cavity edges, one for all or one per side.
 - `solve_finite` and `solve_lasing` accept a pair of sides and of section counts for rectangular cavities. `FiniteMode` has `sides`, `scale` and `detuning`.
+- `GainMedium` relates carrier density to gain, index change, free-carrier absorption and recombination. See `examples/carriers.py`.
 
 ### Changed
 
