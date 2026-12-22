@@ -9,6 +9,8 @@ from scipy.sparse.linalg import LinearOperator, eigs, splu
 from .coupling import Coupling
 from .geometry import _integer, _positive
 
+RESIDUAL_LIMIT = 1e-9
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class FiniteMode:
@@ -37,6 +39,70 @@ class FiniteMode:
         return 2 * self.amplitude_loss
 
 
+def _largest(inverse, count):
+    """Return the count largest eigenvalues, including every degenerate copy."""
+    if count == 1:
+        return eigs(inverse, k=1, tol=1e-11)
+    size = inverse.shape[0]
+    # Why: Transverse modes cluster, and a small basis separates them slowly.
+    roots, vectors = eigs(inverse, k=count, tol=1e-11, ncv=min(size, 60 + 2 * count))
+    basis = np.linalg.qr(vectors)[0]
+
+    def deflate(v):
+        return v - basis @ (basis.conj().T @ v)
+
+    # Why: One start vector sees one copy of a repeated eigenvalue. Remove what was
+    # Why: found and search again until nothing larger remains.
+    limit = np.sort(abs(roots))[0]
+    while basis.shape[1] < size - 2:
+        rest = LinearOperator(
+            inverse.shape,
+            lambda v: deflate(inverse.matvec(deflate(v))),
+            dtype=complex,
+        )
+        estimate = eigs(rest, k=1, tol=1e-3, ncv=min(size, 60))[0][0]
+        if abs(estimate) < 0.99 * limit:
+            break
+        root, v = eigs(rest, k=1, tol=1e-11, ncv=min(size, 60))
+        if abs(root[0]) <= limit * (1 + 1e-9):
+            break
+        basis = np.linalg.qr(np.column_stack([basis, v]))[0]
+        limit = np.sort(np.append(abs(roots), abs(root)))[-count]
+        roots = np.append(roots, root)
+    if basis.shape[1] == count:
+        return roots, vectors
+    images = np.column_stack([inverse.matvec(v) for v in basis.T])
+    roots, mixes = np.linalg.eig(basis.conj().T @ images)
+    keep = np.argsort(-abs(roots))[:count]
+    vectors = basis @ mixes[:, keep]
+    return roots[keep], vectors / np.linalg.norm(vectors, axis=0)
+
+
+def _nearest(operator, average, target, offset, count):
+    """Return (value, face vector, relative residual) by distance from target."""
+    shift = target + offset * (1 + abs(target))
+    # Why: ARPACK's generalized mass matrix must be Hermitian. Face averaging isn't.
+    try:
+        lu = splu((operator - shift * average).tocsc())
+    except RuntimeError:
+        # Why: SuperLU rejects an exactly singular matrix, so the caller moves the shift.
+        return []
+    inverse = LinearOperator(
+        operator.shape, lambda v: lu.solve(average @ v), dtype=complex
+    )
+    roots, vectors = _largest(inverse, count)
+    solutions = []
+    for root, v in zip(roots, vectors.T, strict=True):
+        value = shift + 1 / root
+        lhs = operator @ v
+        rhs = value * (average @ v)
+        residual = np.linalg.norm(lhs - rhs) / (
+            np.linalg.norm(lhs) + np.linalg.norm(rhs)
+        )
+        solutions.append((value, v, residual))
+    return sorted(solutions, key=lambda s: abs(s[0] - target))
+
+
 def solve_finite(
     coefficients: Coupling,
     length: float,
@@ -48,6 +114,8 @@ def solve_finite(
     """Find count modes nearest dimensionless target on a square of side length (m).
 
     Use sections cells per side. The downstream face vector has unit norm.
+    Every returned mode has a relative residual below 1e-9. Raise RuntimeError
+    if a mode cannot be found to that accuracy.
     """
     _positive(length, "length")
     n = _integer(sections, "sections", 2)
@@ -70,22 +138,19 @@ def solve_finite(
     coupling = sparse.kron(length * matrix, sparse.eye(n * n), format="csr")
     operator = coupling @ average - 1j * n * (identity - upstream)
 
-    # Why: ARPACK's generalized mass matrix must be Hermitian. Face averaging isn't.
-    lu = splu((operator - target * average).tocsc())
-    inverse = LinearOperator(
-        operator.shape, lambda v: lu.solve(average @ v), dtype=complex
-    )
-    roots, vectors = eigs(inverse, k=count, tol=1e-11)
-    modes = []
-    for i in np.argsort(-abs(roots)):
-        value = target + 1 / roots[i]
-        v = vectors[:, i]
-        cells = average @ v
-        lhs = operator @ v
-        rhs = value * cells
-        residual = np.linalg.norm(lhs - rhs) / (
-            np.linalg.norm(lhs) + np.linalg.norm(rhs)
+    # Why: On an eigenvalue, one root of the inverse dwarfs the others and hides them.
+    for offset in (0, 1e-6, 1e-4):
+        solutions = _nearest(operator, average, target, offset, count)
+        if solutions and max(s[2] for s in solutions) < RESIDUAL_LIMIT:
+            break
+    else:
+        raise RuntimeError(
+            f"finite modes near {target} did not reach a residual below "
+            f"{RESIDUAL_LIMIT}; change the target or count"
         )
+    modes = []
+    for value, v, residual in solutions:
+        cells = average @ v
         rx, sx, ry, sy = v.reshape(4, n, n)
         faces = (
             np.pad(rx, ((0, 0), (1, 0))),

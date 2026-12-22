@@ -1,10 +1,26 @@
 import unittest
+from unittest import mock
 
 import numpy as np
 from scipy.linalg import eig
 
 import caladan as cal
 from benchmarks.liang_2012.device import structure
+
+
+def dense(matrix, length, n):
+    """Return the full spectrum, right eigenvectors and averaging matrix."""
+    # Reference: Liang 2012 Eqs. 21-22, unit downstream face and zero inflow.
+    average = np.eye(4 * n * n) * 0.5
+    derivative = np.eye(4 * n * n) * n
+    for k, (dy, dx) in enumerate(((0, 1), (0, -1), (1, 0), (-1, 0))):
+        for y, x in np.ndindex(n, n):
+            if 0 <= y - dy < n and 0 <= x - dx < n:
+                i = k * n * n + y * n + x
+                average[i, i - dy * n - dx] = 0.5
+                derivative[i, i - dy * n - dx] = -n
+    operator = length * np.kron(matrix, np.eye(n * n)) @ average - 1j * derivative
+    return *eig(operator, average), average
 
 
 class FiniteTests(unittest.TestCase):
@@ -20,17 +36,7 @@ class FiniteTests(unittest.TestCase):
             target=-1j,
             count=3,
         )
-        # Reference: Liang 2012 Eqs. 21-22, unit downstream face and zero inflow.
-        average = np.eye(4 * n * n) * 0.5
-        derivative = np.eye(4 * n * n) * n
-        for k, (dy, dx) in enumerate(((0, 1), (0, -1), (1, 0), (-1, 0))):
-            for y, x in np.ndindex(n, n):
-                if 0 <= y - dy < n and 0 <= x - dx < n:
-                    i = k * n * n + y * n + x
-                    average[i, i - dy * n - dx] = 0.5
-                    derivative[i, i - dy * n - dx] = -n
-        operator = length * np.kron(matrix, np.eye(n * n)) @ average - 1j * derivative
-        values, vectors = eig(operator, average)
+        values, vectors, average = dense(matrix, length, n)
         for mode, i in zip(modes, np.argsort(abs(values + 1j))[:3], strict=True):
             self.assertAlmostEqual(mode.value, values[i])
             self.assertLess(mode.residual, 1e-10)
@@ -82,3 +88,62 @@ class FiniteTests(unittest.TestCase):
         self.assertGreater(first, second)
         self.assertAlmostEqual(second, 4, delta=0.2)
         self.assertLess(excess[-1], 0.01 * band.power_loss)
+
+    def test_target_on_an_eigenvalue_keeps_every_mode_accurate(self):
+        length = 70e-6
+        for shape, label, count in (("ET", 0, 2), ("CC", 0, 2), ("CC", 2, 4)):
+            guide = structure(shape)
+            terms = cal.solve_coupling(guide)
+            band = cal.solve_periodic(terms, cal.solve_bragg(guide))[label]
+            start = length * (band.detuning - 1j * band.amplitude_loss)
+            # Why: The leaky doublet lies above its infinite-lattice value.
+            start += 0.88 - 0.12j if label else 0
+            (known,) = cal.solve_finite(terms, length, sections=14, target=start)
+            # Why: A target 1e-3 away separates the modes without losing accuracy.
+            expected = cal.solve_finite(
+                terms, length, sections=14, target=known.value + 1e-3, count=count
+            )
+            expected = sorted(
+                (m.value for m in expected), key=lambda v: abs(v - known.value)
+            )
+            for offset in (0, 1e-13, 1e-10, 1e-6):
+                with self.subTest(shape=shape, label=label, offset=offset):
+                    modes = cal.solve_finite(
+                        terms,
+                        length,
+                        sections=14,
+                        target=known.value + offset,
+                        count=count,
+                    )
+                    np.testing.assert_allclose(
+                        [m.value for m in modes], expected, rtol=0, atol=1e-8
+                    )
+                    for mode in modes:
+                        self.assertLess(mode.residual, 1e-9)
+            if label:
+                # Why: Circular holes make C and D an exact pair.
+                self.assertAlmostEqual(expected[0], expected[1])
+
+    def test_no_nearby_mode_is_skipped(self):
+        # Why: Circular holes pair most modes, and a Krylov search can miss a partner.
+        terms = cal.solve_coupling(structure("CC"))
+        matrix = terms.direct + terms.radiation + terms.higher
+        values = dense(matrix, 70e-6, 14)[0]
+        for target in (-13 - 0.1j, -6.6 - 0.2j, -4, -3.5 - 0.2j, 9.4 - 2.2j):
+            distances = np.sort(abs(values - target))
+            for count in (2, 3, 6, 10):
+                with self.subTest(target=target, count=count):
+                    modes = cal.solve_finite(
+                        terms, 70e-6, sections=14, target=target, count=count
+                    )
+                    found = [abs(m.value - target) for m in modes]
+                    np.testing.assert_allclose(found, distances[:count], atol=1e-8)
+
+    def test_unconverged_modes_raise(self):
+        terms = cal.Coupling(np.eye(4), np.zeros((4, 4)))
+        poor = (np.ones(1, complex), np.ones((36, 1), complex))
+        with (
+            mock.patch("caladan.finite.eigs", return_value=poor),
+            self.assertRaisesRegex(RuntimeError, "residual"),
+        ):
+            cal.solve_finite(terms, 1, sections=3, target=0)

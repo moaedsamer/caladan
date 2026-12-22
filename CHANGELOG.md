@@ -32,3 +32,4 @@
 - NumPy is declared as a direct dependency, with 1.21.2 as the oldest supported version.
 - `FiniteMode` has `amplitude_loss` and `power_loss` in inverse metres. The README and `examples/far_field.py` now print the power loss, which is twice the amplitude loss they printed before.
 - Every result can be pickled, so `multiprocessing` sweeps can return it. `Coupling`, `PeriodicMode`, `FiniteMode` and `FarField` compare by identity instead of raising.
+- `solve_finite` keeps extra modes accurate when the target is an eigenvalue, and raises `RuntimeError` instead of returning a mode with a relative residual above 1e-9. Requests for several modes now find every member of a degenerate pair.
