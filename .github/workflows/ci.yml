@@ -84,7 +84,7 @@ jobs:
       - name: Test the wheel outside the source tree
         run: |
           mkdir "$RUNNER_TEMP/check"
-          cp -r tests benchmarks examples README.md "$RUNNER_TEMP/check"
+          cp -r tests benchmarks examples tools README.md "$RUNNER_TEMP/check"
           cd "$RUNNER_TEMP/check"
           python -c "import caladan; print(caladan.__file__); assert 'site-packages' in caladan.__file__"
           python -m unittest discover -s tests -v
