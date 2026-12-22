@@ -4,10 +4,12 @@ Thresholds and beams of 70 µm cavities with circular (CC) and equilateral trian
 
 ```sh
 export OPENBLAS_NUM_THREADS=1
-python -m benchmarks.liang_2012.refinement
-python -m benchmarks.liang_2012.thresholds > thresholds.csv
-python -m benchmarks.liang_2012.beam
+python -m benchmarks.liang_2012.refinement > benchmarks/liang_2012/refinement.csv
+python -m benchmarks.liang_2012.thresholds > benchmarks/liang_2012/thresholds.csv
+python -m benchmarks.liang_2012.beam > benchmarks/liang_2012/beam.csv
 ```
+
+The recorded files come from Python 3.14.4, NumPy 2.5.5 and SciPy 1.18.1. The tests regenerate the thresholds and compare them within 10⁻⁶.
 
 Threshold αL on the paper's 14-section grid. α is an amplitude loss, half the power loss:
 

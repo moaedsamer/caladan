@@ -4,6 +4,9 @@ import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
+
+RECORD = Path("benchmarks/liang_2012/thresholds.csv")
 
 
 class ThresholdTests(unittest.TestCase):
@@ -15,6 +18,16 @@ class ThresholdTests(unittest.TestCase):
         )
         rows = list(csv.DictReader(io.StringIO(output)))
         self.assertEqual(len(rows), 48)
+        with RECORD.open() as source:
+            recorded = list(csv.DictReader(source))
+        for row, record in zip(rows, recorded, strict=True):
+            for name in ("shape", "length_um", "sections", "mode"):
+                self.assertEqual(row[name], record[name])
+            for name in ("delta_L", "alpha_L", "lateral_L", "radiation_L"):
+                # Why: Solver residuals of 1e-9 leave errors well below this.
+                self.assertAlmostEqual(
+                    float(row[name]), float(record[name]), delta=1e-6
+                )
         results = {}
         errors = {}
         detunings = {}

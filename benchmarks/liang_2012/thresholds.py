@@ -1,7 +1,9 @@
 """Liang 2012 Table 2 and Fig. 5. Write dimensionless losses to stdout."""
 
 import csv
+import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
@@ -55,6 +57,37 @@ def track(terms, bands, n):
                     previous[name] = mode.fields.ravel() / np.linalg.norm(mode.fields)
 
 
+def solve(shape, n):
+    guide = structure(shape)
+    terms = cal.solve_coupling(guide)
+    bands = cal.solve_periodic(terms, cal.solve_bragg(guide))
+    rows = []
+    for size, label, mode, score in track(terms, bands, n):
+        # Why: Table 2 and Fig. 5 give amplitude losses times L.
+        scale = size * 1e-6 / 2
+        alpha = -mode.value.imag
+        lateral, radiation = scale * mode.edge_loss, scale * mode.surface_loss
+        error = ""
+        if size == 70:
+            error = f"{alpha - TABLE[shape]['ABCD'.index(label)]:.9f}"
+        rows.append(
+            [
+                shape,
+                size,
+                n,
+                label,
+                f"{mode.value.real:.9f}",
+                f"{alpha:.9f}",
+                f"{lateral:.9f}",
+                f"{radiation:.9f}",
+                f"{alpha - lateral - radiation:.2e}",
+                f"{score:.4f}",
+                error,
+            ]
+        )
+    return rows
+
+
 def main():
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(
@@ -72,36 +105,11 @@ def main():
             "table_2_error",
         ]
     )
-    for shape in ("CC", "ET"):
-        guide = structure(shape)
-        terms = cal.solve_coupling(guide)
-        bands = cal.solve_periodic(terms, cal.solve_bragg(guide))
-        for n in (14, 28, 56):
-            for size, label, mode, score in track(terms, bands, n):
-                # Why: Table 2 and Fig. 5 give amplitude losses times L.
-                lateral = mode.edge_loss * mode.length / 2
-                radiation = mode.surface_loss * mode.length / 2
-                alpha = -mode.value.imag
-                error = (
-                    f"{alpha - TABLE[shape]['ABCD'.index(label)]:.9f}"
-                    if size == 70
-                    else ""
-                )
-                writer.writerow(
-                    [
-                        shape,
-                        size,
-                        n,
-                        label,
-                        f"{mode.value.real:.9f}",
-                        f"{alpha:.9f}",
-                        f"{lateral:.9f}",
-                        f"{radiation:.9f}",
-                        f"{alpha - lateral - radiation:.2e}",
-                        f"{score:.4f}",
-                        error,
-                    ]
-                )
+    # Why: Shapes and grids are independent, and the finest grids take most of the time.
+    cases = [(shape, n) for shape in ("CC", "ET") for n in (14, 28, 56)]
+    with ProcessPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
+        for rows in pool.map(solve, *zip(*cases, strict=True)):
+            writer.writerows(rows)
 
 
 if __name__ == "__main__":
