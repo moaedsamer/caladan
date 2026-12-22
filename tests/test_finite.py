@@ -1,3 +1,7 @@
+import io
+import os
+import subprocess
+import sys
 import unittest
 from unittest import mock
 
@@ -147,3 +151,85 @@ class FiniteTests(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "residual"),
         ):
             cal.solve_finite(terms, 1, sections=3, target=0)
+
+
+class ReproducibleFieldTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.terms = {}
+        cls.targets = {}
+        for shape in ("CC", "ET"):
+            guide = structure(shape)
+            cls.terms[shape] = cal.solve_coupling(guide)
+            cls.targets[shape] = [
+                70e-6 * (b.detuning - 1j * b.amplitude_loss)
+                for b in cal.solve_periodic(cls.terms[shape], cal.solve_bragg(guide))
+            ]
+
+    def solve(self, shape, band=0, scale=1.0, sections=14, count=1):
+        terms = self.terms[shape]
+        matrix = scale * (terms.direct + terms.radiation + terms.higher)
+        target = self.targets[shape][band] + (0.88 - 0.12j if band > 1 else 0)
+        return cal.solve_finite(
+            cal.Coupling(matrix, np.zeros((4, 4))),
+            70e-6,
+            sections=sections,
+            target=target,
+            count=count,
+        )
+
+    def test_repeated_calls_agree(self):
+        script = (
+            "import io, sys, numpy as np, test_finite as t;"
+            "c = t.ReproducibleFieldTests; c.setUpClass(); s = c('solve');"
+            "out = io.BytesIO(); np.save(out, np.concatenate("
+            "[m.fields for a in (('CC', 0), ('CC', 2), ('ET', 0))"
+            " for m in s.solve(*a, count=2)]));"
+            "sys.stdout.buffer.write(out.getvalue())"
+        )
+        output = subprocess.check_output(
+            [sys.executable, "-c", script],
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        )
+        other = np.load(io.BytesIO(output))
+        for _ in range(2):
+            here = [
+                m.fields
+                for a in (("CC", 0), ("CC", 2), ("ET", 0))
+                for m in self.solve(*a, count=2)
+            ]
+            np.testing.assert_allclose(np.concatenate(here), other, rtol=0, atol=1e-12)
+
+    def test_phase_is_stable_under_small_changes(self):
+        for shape in ("CC", "ET"):
+            for band in (0, 1):
+                (a,) = self.solve(shape, band)
+                (b,) = self.solve(shape, band, scale=1 + 1e-6)
+                change = np.linalg.norm(a.fields - b.fields)
+                self.assertLess(change, 1e-4 * np.linalg.norm(a.fields))
+
+    def test_phase_is_shared_between_grids(self):
+        (coarse,), (fine,) = (self.solve("ET", sections=n) for n in (14, 28))
+        mean = fine.fields.reshape(4, 14, 2, 14, 2).mean(axis=(2, 4))
+        product = np.vdot(coarse.fields, mean)
+        self.assertLess(abs(np.angle(product)), 0.02)
+
+    def test_degenerate_pair_has_a_fixed_basis(self):
+        first, second = self.solve("CC", 2, count=2)
+        self.assertAlmostEqual(first.value, second.value)
+        vectors = []
+        for mode in (first, second):
+            rx, sx, ry, sy = mode.faces
+            faces = rx[:, 1:], sx[:, :-1], ry[1:], sy[:-1]
+            vectors.append(np.stack(faces).ravel())
+            self.assertLess(mode.residual, 1e-9)
+        gram = np.array([[np.vdot(a, b) for b in vectors] for a in vectors])
+        np.testing.assert_allclose(gram, np.eye(2), atol=1e-10)
+        x, y = (np.sum(abs(first.fields[part]) ** 2) for part in ([0, 1], [2, 3]))
+        self.assertGreater(x, 2 * y)
+        # Why: A quarter turn maps the first member onto the second.
+        np.testing.assert_allclose(
+            np.sum(abs(first.fields[:2]) ** 2, axis=0),
+            np.sum(abs(second.fields[2:]) ** 2, axis=0).T,
+            atol=1e-10,
+        )

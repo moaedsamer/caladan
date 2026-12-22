@@ -41,18 +41,26 @@ class FiniteMode:
 
 def _largest(inverse, count):
     """Return the count largest eigenvalues, including every degenerate copy."""
-    if count == 1:
-        return eigs(inverse, k=1, tol=1e-11)
     size = inverse.shape[0]
+    # Why: A random vector overlaps every symmetry class, and the seed repeats it.
+    starts = np.random.default_rng(0)
+    if count == 1:
+        return eigs(inverse, k=1, tol=1e-11, v0=starts.normal(size=size))
     # Why: Transverse modes cluster, and a small basis separates them slowly.
-    roots, vectors = eigs(inverse, k=count, tol=1e-11, ncv=min(size, 60 + 2 * count))
+    roots, vectors = eigs(
+        inverse,
+        k=count,
+        tol=1e-11,
+        ncv=min(size, 60 + 2 * count),
+        v0=starts.normal(size=size),
+    )
     basis = np.linalg.qr(vectors)[0]
 
     def deflate(v):
         return v - basis @ (basis.conj().T @ v)
 
     # Why: One start vector sees one copy of a repeated eigenvalue. Remove what was
-    # Why: found and search again until nothing larger remains.
+    # Why: found and search again from a new vector until nothing larger remains.
     limit = np.sort(abs(roots))[0]
     while basis.shape[1] < size - 2:
         rest = LinearOperator(
@@ -60,10 +68,14 @@ def _largest(inverse, count):
             lambda v: deflate(inverse.matvec(deflate(v))),
             dtype=complex,
         )
-        estimate = eigs(rest, k=1, tol=1e-3, ncv=min(size, 60))[0][0]
+        estimate = eigs(
+            rest, k=1, tol=1e-3, ncv=min(size, 60), v0=starts.normal(size=size)
+        )[0][0]
         if abs(estimate) < 0.99 * limit:
             break
-        root, v = eigs(rest, k=1, tol=1e-11, ncv=min(size, 60))
+        root, v = eigs(
+            rest, k=1, tol=1e-11, ncv=min(size, 60), v0=starts.normal(size=size)
+        )
         if abs(root[0]) <= limit * (1 + 1e-9):
             break
         basis = np.linalg.qr(np.column_stack([basis, v]))[0]
@@ -76,6 +88,12 @@ def _largest(inverse, count):
     keep = np.argsort(-abs(roots))[:count]
     vectors = basis @ mixes[:, keep]
     return roots[keep], vectors / np.linalg.norm(vectors, axis=0)
+
+
+def _residual(operator, average, value, v):
+    lhs = operator @ v
+    rhs = value * (average @ v)
+    return np.linalg.norm(lhs - rhs) / (np.linalg.norm(lhs) + np.linalg.norm(rhs))
 
 
 def _nearest(operator, average, target, offset, count):
@@ -94,13 +112,38 @@ def _nearest(operator, average, target, offset, count):
     solutions = []
     for root, v in zip(roots, vectors.T, strict=True):
         value = shift + 1 / root
-        lhs = operator @ v
-        rhs = value * (average @ v)
-        residual = np.linalg.norm(lhs - rhs) / (
-            np.linalg.norm(lhs) + np.linalg.norm(rhs)
-        )
-        solutions.append((value, v, residual))
+        solutions.append((value, v, _residual(operator, average, value, v)))
     return sorted(solutions, key=lambda s: abs(s[0] - target))
+
+
+def _fix_basis(solutions, operator, average, n):
+    """Orthonormalize degenerate modes and fix every phase, as in solve_finite."""
+    groups = []
+    for solution in solutions:
+        value = solution[0]
+        for group in groups:
+            if abs(value - group[0][0]) < 1e-9 * (1 + abs(value)):
+                group.append(solution)
+                break
+        else:
+            groups.append([solution])
+    center = (np.arange(n) + 0.5) / n
+    envelope = np.exp(center[:, None] / 2 + center)
+    reference = np.multiply.outer([1, 2, 4, 8], envelope).ravel()
+    along_x = np.repeat([1.0, 1.0, 0.0, 0.0], n * n)
+    fixed = []
+    for group in groups:
+        vectors = np.column_stack([v for _, v, _ in group])
+        value = np.mean([value for value, _, _ in group])
+        if len(group) > 1:
+            basis = np.linalg.qr(vectors)[0]
+            share = basis.conj().T @ (along_x[:, None] * basis)
+            vectors = basis @ np.linalg.eigh(share)[1][:, ::-1]
+        for v in vectors.T:
+            overlap = np.vdot(reference, v)
+            v = v * (abs(overlap) / overlap if overlap else 1)
+            fixed.append((value, v, _residual(operator, average, value, v)))
+    return fixed
 
 
 def solve_finite(
@@ -116,6 +159,12 @@ def solve_finite(
     Use sections cells per side. The downstream face vector has unit norm.
     Every returned mode has a relative residual below 1e-9. Raise RuntimeError
     if a mode cannot be found to that accuracy.
+
+    Repeated calls return the same fields. The phase of a mode makes its overlap
+    with a fixed smooth reference real and positive, so it varies smoothly with
+    the design and barely changes with sections. Degenerate modes are
+    orthonormal, starting with the one that has the most power in Rx and Sx.
+    Request the whole group, because count can cut through it.
     """
     _positive(length, "length")
     n = _integer(sections, "sections", 2)
@@ -141,6 +190,7 @@ def solve_finite(
     # Why: On an eigenvalue, one root of the inverse dwarfs the others and hides them.
     for offset in (0, 1e-6, 1e-4):
         solutions = _nearest(operator, average, target, offset, count)
+        solutions = _fix_basis(solutions, operator, average, n)
         if solutions and max(s[2] for s in solutions) < RESIDUAL_LIMIT:
             break
     else:

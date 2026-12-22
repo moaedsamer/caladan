@@ -35,3 +35,4 @@
 - Every result can be pickled, so `multiprocessing` sweeps can return it. `Coupling`, `PeriodicMode`, `FiniteMode` and `FarField` compare by identity instead of raising.
 - `solve_finite` keeps extra modes accurate when the target is an eigenvalue, and raises `RuntimeError` instead of returning a mode with a relative residual above 1e-9. Requests for several modes now find every member of a degenerate pair.
 - `solve_coupling` warns when a surface or mirror would reflect more than 2% of the radiation, which the model ignores.
+- Repeated `solve_finite` calls return the same fields. The phase and the basis of degenerate modes follow a documented rule.
