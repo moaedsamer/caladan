@@ -8,6 +8,7 @@ from .burning import (
     solve_operating_point,
 )
 from .carriers import CarrierMap, GainMedium, solve_carriers
+from .convergence import Convergence, Estimate, Study, check_convergence
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
 from .geometry import (
@@ -37,8 +38,10 @@ __all__ = [
     "BraggReference",
     "CarrierMap",
     "Circle",
+    "Convergence",
     "Coupling",
     "Ellipse",
+    "Estimate",
     "EquilateralTriangle",
     "FarField",
     "FiniteMode",
@@ -57,8 +60,10 @@ __all__ = [
     "RightIsoscelesTriangle",
     "StackResponse",
     "Structure",
+    "Study",
     "TEMode",
     "ThresholdGain",
+    "check_convergence",
     "liang_indices",
     "solve_bragg",
     "solve_carriers",

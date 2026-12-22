@@ -264,14 +264,6 @@ def solve_coupling(
             + np.outer(perpendicular, perpendicular)
             * (outgoing @ transverse(radius2) @ incoming.T)
         )
-    tail = None
-    if extrapolate:
-        # Why: The field along G jumps at the hole boundary, so the sum converges as
-        # Why: one over the cutoff. Then the rest equals the second half of the sum.
-        tail = sum(
-            (v for (m, n), v in orders.items() if max(abs(m), abs(n)) > cutoff // 2),
-            np.zeros_like(direct),
-        )
     return Coupling(
         direct,
         radiation,
@@ -279,8 +271,18 @@ def solve_coupling(
         waves,
         k,
         beta,
-        tail,
+        _tail(orders, cutoff) if extrapolate else None,
         ref.absorption_loss / 2,
         upward,
         downward,
+    )
+
+
+def _tail(orders, cutoff: int) -> np.ndarray:
+    """Estimate the sum of the orders beyond the cutoff."""
+    # Why: The field along G jumps at the hole boundary, so the sum converges as
+    # Why: one over the cutoff. Then the rest equals the second half of the sum.
+    return sum(
+        (v for (m, n), v in orders.items() if max(abs(m), abs(n)) > cutoff // 2),
+        np.zeros((4, 4), complex),
     )
