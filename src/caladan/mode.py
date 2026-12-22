@@ -240,7 +240,7 @@ class _Guide:
         if not all(cmath.isfinite(v) and v.real > 0 for v in values):
             raise ValueError("TE modes require positive real relative permittivity")
         # Why: A few metal holes leave the average positive, but they repel the light.
-        holes = [layer.pattern for layer in layers if layer.pattern is not None]
+        holes = [hole for layer in layers for hole in layer.holes]
         if any(hole.material.epsilon.real <= 0 for hole in holes):
             raise ValueError("holes filled with metal are not supported")
         # Why: Against exact complex slabs, first-order loss is then within 0.7%. In

@@ -163,7 +163,9 @@ def solve_coupling(
 
     longitudinal = -ref.patterned_overlap / coefficient(0, 0).real
     film = layers[i]
-    zero_contrast = film.pattern.material.epsilon == film.material.epsilon
+    zero_contrast = all(
+        hole.material.epsilon == film.material.epsilon for hole in film.holes
+    )
     orders = {}
     for m, n in product(range(-cutoff, cutoff + 1), repeat=2):
         radius2 = m * m + n * n

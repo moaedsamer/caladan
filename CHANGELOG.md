@@ -32,6 +32,7 @@
 - Layers and claddings accept weak absorption or gain, up to an averaged imaginary permittivity of 0.1. `BraggReference.absorption_loss` and `FiniteMode.absorption_loss` report it separately from edge and surface loss.
 - `solve_threshold_gain` converts the loss of a cavity mode into the material gain that the active layers need. See `examples/threshold_gain.py`.
 - `benchmarks/size_scaling` checks how edge and surface losses fall with cavity size against Zhang et al. (2026).
+- A layer accepts a sequence of holes in each unit cell, such as a double lattice. `examples/double_lattice.py` shows how their separation weakens the feedback.
 
 ### Changed
 
