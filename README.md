@@ -79,6 +79,7 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.004 up to r/a = 0.15. Radiative Q is within 20% for r/a of 0.15 and 0.2, and up to 2.1 times too high for smaller holes. |
 | [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is 1.1 to 2.1 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
+| [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 
 Caladan is suited to low-contrast semiconductor PCSELs. Its radiative loss can be off by a factor of two for deeply etched air holes, so check it with a full-wave solver before relying on absolute numbers.
 
