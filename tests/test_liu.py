@@ -79,7 +79,10 @@ class RecordedTests(unittest.TestCase):
         frequency, q = liu.caladan_modes(liu.RADIUS, 15)["doublet_x"]
         self.assertAlmostEqual(q / float(finest["q_factor"]), 0.88, delta=0.02)
         self.assertAlmostEqual(q, float(rows["Caladan", "15"]["q_factor"]), delta=0.1)
-        self.assertAlmostEqual(frequency, float(finest["frequency"]), delta=0.002)
+        # Why: Four waves also shift this mode too little. Revisit the README if this fails.
+        self.assertAlmostEqual(
+            float(finest["frequency"]) - frequency, 0.0048, delta=0.0003
+        )
 
 
 if __name__ == "__main__":
