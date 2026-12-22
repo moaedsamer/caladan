@@ -75,6 +75,7 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [Liang 2012](benchmarks/liang_2012) | Finite-cavity thresholds and beams | Modes A and B agree within 0.01 on the paper's grid. Modes C and D do not. |
 | [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.004 up to r/a = 0.15. Radiative Q is up to 3.4 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
+| [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 
 Caladan is suited to low-contrast semiconductor PCSELs. Do not rely on its radiative loss for high-contrast slabs in air.
 
