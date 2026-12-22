@@ -1,0 +1,145 @@
+"""Search for the lowest-loss modes of a finite square cavity."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy.linalg import eig, solve
+from scipy.ndimage import map_coordinates
+
+from .coupling import Coupling
+from .finite import FiniteMode, solve_finite
+from .geometry import _integer, _positive
+
+# Why: The full spectrum on this grid takes under a second and resolves four periods.
+COARSE = 14
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class LasingModes:
+    """Resolved modes in order of power loss, starting with the lasing mode.
+
+    grid_errors estimates the error of each power loss from the finite number of
+    sections, in inverse metres.
+    """
+
+    modes: tuple[FiniteMode, ...]
+    grid_errors: tuple[float, ...]
+
+    @property
+    def margin(self) -> float:
+        """Extra power loss of the second mode, in inverse metres."""
+        return self.modes[1].power_loss - self.modes[0].power_loss
+
+
+def _spectrum(coupling: Coupling, length: float) -> list[FiniteMode]:
+    """Return every mode on the coarse grid, without face values."""
+    n = COARSE
+    step = np.diag(np.ones(n - 1), -1)
+    x, y = np.kron(np.eye(n), step), np.kron(step, np.eye(n))
+    identity = np.eye(n * n)
+    matrix = coupling.direct + coupling.radiation + coupling.higher
+    operator = np.kron(length * matrix, identity).astype(complex)
+    # Reference: Liang 2012 Eqs. 21-22, solved for the cell averages.
+    for k, upstream in enumerate((x, x.T, y, y.T)):
+        block = slice(k * n * n, (k + 1) * n * n)
+        operator[block, block] -= (
+            2j * n * solve(identity + upstream, identity - upstream)
+        )
+    values, vectors = eig(operator)
+    return [
+        FiniteMode(value, (), v.reshape(4, n, n), 0.0, length, coupling)
+        for value, v in zip(values, vectors.T, strict=True)
+    ]
+
+
+def _sample(mode: FiniteMode) -> np.ndarray:
+    """Return the unit-norm envelope at the cell centers of the coarse grid."""
+    n = mode.fields.shape[-1]
+    centers = (np.arange(COARSE) + 0.5) * n / COARSE - 0.5
+    grid = np.meshgrid(centers, centers, indexing="ij")
+    sample = np.stack(
+        [map_coordinates(f, grid, order=1, mode="nearest") for f in mode.fields]
+    )
+    return sample.ravel() / np.linalg.norm(sample)
+
+
+def _is_new(mode: FiniteMode, found: list[FiniteMode]) -> bool:
+    """Tell whether a mode lies outside the span of found modes of equal value."""
+    limit = 1e-7 * (1 + abs(mode.value))
+    equal = [m.fields.ravel() for m in found if abs(m.value - mode.value) < limit]
+    if not equal:
+        return True
+    basis = np.linalg.qr(np.column_stack(equal))[0]
+    v = mode.fields.ravel()
+    outside = np.linalg.norm(v - basis @ (basis.conj().T @ v))
+    # Why: A request can cut through a pair and return a mixture of its members.
+    return outside > 0.1 * np.linalg.norm(v)
+
+
+def solve_lasing(
+    coupling: Coupling, length: float, *, count: int = 2, sections: int = 28
+) -> LasingModes:
+    """Find the count resolved modes with the lowest loss on a square cavity.
+
+    length is the side of the square in metres. The full spectrum on a grid of 14
+    sections locates every candidate, so no target is needed. Each is then solved
+    with the given number of sections, at least 20. Modes that
+    FiniteMode.resolved rejects are left out. Raise RuntimeError if a mode cannot
+    be followed from one grid to the other.
+
+    Between band-edge modes and cell-to-cell modes lies a gradual series, so the
+    limit in FiniteMode.resolved can decide which mode comes second.
+    """
+    _positive(length, "length")
+    count = _integer(count, "count", 2, 20)
+    sections = _integer(sections, "sections", 20)
+    # Why: The coarse grid makes a valid mode look rougher, so only the size of the
+    # Why: dropped detuning can rule it out here, with room for the grid error.
+    spectrum = [
+        m
+        for m in _spectrum(coupling, length)
+        if m.roughness < 1.2 and m.dropped_detuning < 0.35 * m.amplitude_loss
+    ]
+    spectrum.sort(key=lambda m: m.power_loss)
+    found: list[FiniteMode] = []
+    for start in spectrum:
+        found.sort(key=lambda m: m.power_loss)
+        # Why: Refinement changes losses by a few percent and can reorder modes.
+        if len(found) >= count and start.power_loss > 1.1 * found[count - 1].power_loss:
+            break
+        for mode in solve_finite(
+            coupling, length, sections=sections, target=start.value, count=4
+        ):
+            if mode.resolved and _is_new(mode, found):
+                found.append(mode)
+    if len(found) < count:
+        raise RuntimeError(f"found fewer than {count} resolved modes")
+    modes = tuple(sorted(found, key=lambda m: m.power_loss)[:count])
+    # Why: The two grids split a degenerate pair differently, so match it as a whole.
+    groups: list[list[FiniteMode]] = []
+    for start in spectrum:
+        for group in groups:
+            if abs(start.value - group[0].value) < 1e-7 * (1 + abs(start.value)):
+                group.append(start)
+                break
+        else:
+            groups.append([start])
+    bases = [
+        np.linalg.qr(np.column_stack([m.fields.ravel() for m in group]))[0]
+        for group in groups
+    ]
+    errors = []
+    for mode in modes:
+        sample = _sample(mode)
+        overlaps = [np.linalg.norm(basis.conj().T @ sample) for basis in bases]
+        start = groups[int(np.argmax(overlaps))][0]
+        if max(overlaps) < 0.6:
+            raise RuntimeError(
+                f"the mode at {mode.value:.4f} has no counterpart on the coarse grid"
+            )
+        # Why: The grid is second-order accurate, so its error falls as 1/sections^2.
+        change = abs(mode.power_loss - start.power_loss)
+        errors.append(change / ((sections / COARSE) ** 2 - 1))
+    return LasingModes(modes, tuple(errors))

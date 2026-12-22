@@ -30,7 +30,7 @@ python -m pip install .
 
 ## Example
 
-Find the band-edge modes of a slab with triangular air holes, then the threshold power loss of a 70 µm cavity.
+Find the lasing mode of a 70 µm cavity with triangular air holes and its threshold power loss.
 
 ```python
 import caladan as cal
@@ -46,13 +46,8 @@ structure = cal.Structure(
     upper=algaas,
 )
 
-terms = cal.solve_coupling(structure)
-band, *_ = cal.solve_periodic(terms, cal.solve_bragg(structure))
-
-length = 70e-6
-target = length * (band.detuning - 1j * band.amplitude_loss)
-(mode,) = cal.solve_finite(terms, length, sections=28, target=target)
-print(f"threshold power loss {mode.power_loss / 100:.1f} /cm")
+result = cal.solve_lasing(cal.solve_coupling(structure), length=70e-6)
+print(f"threshold power loss {result.modes[0].power_loss / 100:.1f} /cm")
 ```
 
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
@@ -63,7 +58,7 @@ More scripts are in [`examples/`](examples). Each function's docstring gives its
 - Fields vary as exp(−iωt), so a positive imaginary index means loss.
 - Coupled waves are ordered Rx, Sx, Ry, Sy.
 - Finite-cavity eigenvalues are (δ − iα)L, where α is an amplitude loss. Gain is normally quoted for power, so compare it with `mode.power_loss`, which is 2α.
-- `solve_finite` also finds modes that vary too fast for the model, and they can have the lowest loss. Check `mode.resolved` before choosing a lasing mode.
+- `solve_finite` also finds modes that vary too fast for the model, and they can have the lowest loss. `mode.resolved` tells them apart, and `solve_lasing` leaves them out.
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
 - Results can be pickled. Those that hold arrays compare by identity. Compare their arrays with NumPy.
 

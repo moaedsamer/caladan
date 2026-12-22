@@ -15,6 +15,7 @@ from .geometry import (
     Structure,
     liang_indices,
 )
+from .lasing import LasingModes, solve_lasing
 from .mode import BraggReference, TEMode, solve_bragg, solve_te, solve_te_modes
 from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
@@ -29,6 +30,7 @@ __all__ = [
     "FiniteMode",
     "Incidence",
     "Lattice",
+    "LasingModes",
     "Layer",
     "Material",
     "PeriodicMode",
@@ -42,6 +44,7 @@ __all__ = [
     "solve_coupling",
     "solve_far_field",
     "solve_finite",
+    "solve_lasing",
     "solve_periodic",
     "solve_source",
     "solve_stack",

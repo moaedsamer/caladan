@@ -26,6 +26,7 @@
 - `Ellipse` and `Polygon` holes, with any rotation. `examples/traced_hole.py` turns the image of a rounded hole into a polygon.
 - `PeriodicMode.parity` gives the symmetry of a mode, and `track_modes` follows each physical mode through a sweep when the labels A to D change places.
 - `FiniteMode` splits its power loss into `edge_loss` and `surface_loss`, and gives the `surface_fraction`.
+- `solve_lasing` finds the resolved modes with the lowest loss, the margin between them and the grid error, without a target.
 
 ### Changed
 

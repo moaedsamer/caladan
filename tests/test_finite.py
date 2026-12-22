@@ -7,7 +7,7 @@ import unittest
 from unittest import mock
 
 import numpy as np
-from scipy.linalg import eig
+from scipy.linalg import eig, solve
 
 import caladan as cal
 from benchmarks.liang_2012.device import structure
@@ -25,7 +25,7 @@ def dense(matrix, length, n):
                 average[i, i - dy * n - dx] = 0.5
                 derivative[i, i - dy * n - dx] = -n
     operator = length * np.kron(matrix, np.eye(n * n)) @ average - 1j * derivative
-    return *eig(operator, average), average
+    return *eig(solve(average, operator)), average
 
 
 class FiniteTests(unittest.TestCase):
