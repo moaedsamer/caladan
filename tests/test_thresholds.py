@@ -6,6 +6,9 @@ import sys
 import unittest
 from pathlib import Path
 
+from benchmarks.liang_2012 import spectrum
+from benchmarks.records import table
+
 RECORD = Path("benchmarks/liang_2012/thresholds.csv")
 
 
@@ -68,7 +71,8 @@ class ThresholdTests(unittest.TestCase):
                 if mode in "AB":
                     self.assertAlmostEqual(coarse, value, delta=0.01)
                 else:
-                    # Why: C/D are not reproduced. Revisit the docs if this fails.
+                    # Why: The table labels other ET modes, and CC needs reflections. See
+                    # Why: benchmarks/liang_2012/README.md, and revise it if this fails.
                     self.assertGreater(abs(fine - value), 0.01)
         for n in (14, 28, 56):
             self.assertAlmostEqual(
@@ -76,3 +80,33 @@ class ThresholdTests(unittest.TestCase):
             )
             self.assertLess(results["ET", 70, n, "A"], results["ET", 70, n, "B"])
             self.assertGreater(results["ET", 500, n, "A"], results["ET", 500, n, "B"])
+
+    def test_leaky_modes_match_the_published_spectrum(self):
+        rows = {
+            (r["shape"], r["reflections"], r["cutoff"]): r
+            for r in table(Path("benchmarks/liang_2012/spectrum.csv"))
+        }
+        reflected, plain = (rows["ET", name, "10"] for name in ("True", "False"))
+        # Reference: Thesis Fig. 4.2(i), isolated markers nearest to Caladan's C and D.
+        for name, marker in (("C", 1.950), ("D", 2.024)):
+            alpha = float(reflected[f"{name}_alpha_L"])
+            self.assertAlmostEqual(alpha, marker, delta=0.011)
+            # Why: The arrows of the paper point to modes that Caladan does not resolve.
+            end = -spectrum.ARROWS[name].imag
+            self.assertAlmostEqual(
+                float(reflected[f"{name}_arrow_alpha_L"]), end, delta=0.012
+            )
+            self.assertGreater(abs(alpha - end), 0.011)
+            self.assertAlmostEqual(
+                float(rows["CC", "True", "10"][f"{name}_alpha_L"]), 2.18, delta=0.01
+            )
+        self.assertLess(float(reflected["distance"]), 0.6 * float(plain["distance"]))
+
+    def test_spectrum_is_current(self):
+        row = [str(cell) for cell in spectrum.solve(("ET", True, 10))]
+        recorded = table(Path("benchmarks/liang_2012/spectrum.csv"))
+        (record,) = [
+            list(r.values()) for r in recorded if list(r.values())[:3] == row[:3]
+        ]
+        for value, old in zip(row[3:], record[3:], strict=True):
+            self.assertAlmostEqual(float(value), float(old), delta=2e-4)

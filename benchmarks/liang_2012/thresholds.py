@@ -18,43 +18,53 @@ def overlap(fields, basis):
     return np.linalg.norm(basis.conj().T @ fields.ravel()) / np.linalg.norm(fields)
 
 
+def templates(bands, n):
+    """Return an orthonormal basis of the uniform fields of some infinite modes."""
+    fields = [np.repeat(band.amplitudes, n * n) for band in bands]
+    return np.linalg.qr(np.stack(fields, axis=1))[0]
+
+
+def bright(terms, bands, length, n):
+    """Return {label: (mode, overlap)} for C and D, by overlap with infinite modes.
+
+    Some thirty modes that vary fast across the cavity lie closer to the infinite
+    values, so search among many on the paper's grid and refine from there.
+    """
+    circular = np.isclose(bands[2].detuning, bands[3].detuning)
+    groups = {"CD": bands[2:]} if circular else {"C": bands[2:3], "D": bands[3:]}
+    found = {}
+    for labels, group in groups.items():
+        target = length * (group[0].detuning - 1j * group[0].amplitude_loss)
+        for sections, count in ((14, 40), (n, 4)):
+            modes = cal.solve_finite(
+                terms, length, sections=sections, target=target, count=count
+            )
+            basis = templates(group, sections)
+            scores = [overlap(m.fields, basis) for m in modes]
+            best = np.argsort(scores)[::-1][: len(labels)]
+            target = modes[best[0]].value
+        for label, i in zip(labels, best, strict=True):
+            found[label] = modes[i], scores[i]
+    return found
+
+
 def track(terms, bands, n):
     previous = {}
-    circular = np.isclose(bands[2].detuning, bands[3].detuning)
     for size in (70, 150, 500):
         length = size * 1e-6
-        for band in bands if size == 70 else bands[:2]:
+        for band in bands[:2]:
             label = band.label
-            if circular and label == "D":
-                continue
             target = length * (band.detuning - 1j * band.amplitude_loss)
-            # Why: The leaky branches lie above a cluster of transverse excitations.
-            if label in "CD":
-                target += 0.88 - 0.12j
-            modes = cal.solve_finite(
-                terms,
-                length,
-                sections=n,
-                target=target,
-                count=6 if label in "CD" else 3,
-            )
-            doublet = circular and label == "C"
-            if label in previous:
-                basis = previous[label]
-            else:
-                group = bands[2:] if doublet else [band]
-                templates = np.stack(
-                    [np.repeat(b.amplitudes, n * n) for b in group], axis=1
-                )
-                basis = np.linalg.qr(templates)[0]
+            modes = cal.solve_finite(terms, length, sections=n, target=target, count=3)
+            basis = previous.get(label, templates([band], n))
             scores = [overlap(m.fields, basis) for m in modes]
-            names = "CD" if doublet else label
-            indices = np.argsort(scores)[::-1][: len(names)]
-            for name, i in zip(names, indices, strict=True):
-                mode, score = modes[i], scores[i]
-                yield size, name, mode, score
-                if name in "AB":
-                    previous[name] = mode.fields.ravel() / np.linalg.norm(mode.fields)
+            best = int(np.argmax(scores))
+            yield size, label, modes[best], scores[best]
+            fields = modes[best].fields.reshape(-1, 1)
+            previous[label] = fields / np.linalg.norm(fields)
+        if size == 70:
+            for label, (mode, score) in bright(terms, bands, length, n).items():
+                yield size, label, mode, score
 
 
 def solve(shape, n):

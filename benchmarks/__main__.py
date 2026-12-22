@@ -19,7 +19,7 @@ from pathlib import Path
 from benchmarks.fan_2002 import run as fan
 from benchmarks.liang_2011 import offset, tracking
 from benchmarks.liang_2011 import run as liang_2011
-from benchmarks.liang_2012 import beam, refinement, thresholds
+from benchmarks.liang_2012 import beam, refinement, spectrum, thresholds
 from benchmarks.liu_2012 import run as liu
 from benchmarks.rcwa import surface
 from benchmarks.records import table
@@ -198,6 +198,18 @@ def records() -> list[Record]:
                 ("delta_L", "alpha_L", "lateral_L", "radiation_L"), (1e-06, 0)
             ),
             {"alpha_L": _less("alpha_L", "table_2_error")},
+        ),
+        Record(
+            "liang_2012/spectrum.csv",
+            lambda: printed(spectrum.main),
+            ("shape", "reflections", "cutoff"),
+            dict.fromkeys(spectrum.FIELDS[3:], (2e-4, 0)),
+            {
+                name: lambda row, label=label: thresholds.TABLE[row["shape"]][
+                    "ABCD".index(label)
+                ]
+                for name, label in (("C_alpha_L", "C"), ("D_alpha_L", "D"))
+            },
         ),
         Record(
             "liang_2012/beam.csv",
