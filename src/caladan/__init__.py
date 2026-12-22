@@ -1,7 +1,7 @@
 """Periodic optical structures for PCSEL modeling."""
 
 from .beam import FarField, solve_far_field
-from .carriers import GainMedium
+from .carriers import CarrierMap, GainMedium, solve_carriers
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
 from .geometry import (
@@ -29,6 +29,7 @@ from .stack import Incidence, StackResponse, solve_source, solve_stack
 
 __all__ = [
     "BraggReference",
+    "CarrierMap",
     "Circle",
     "Coupling",
     "Ellipse",
@@ -52,6 +53,7 @@ __all__ = [
     "ThresholdGain",
     "liang_indices",
     "solve_bragg",
+    "solve_carriers",
     "solve_coupling",
     "solve_far_field",
     "solve_finite",

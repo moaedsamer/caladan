@@ -44,6 +44,7 @@
 - `solve_light_current` gives output power against current for one mode with uniform carriers. See `examples/light_current.py`.
 - `solve_linewidth` gives the intrinsic linewidth of a mode with its effective Henry factor, and `FiniteMode.petermann` the Petermann factor.
 - `solve_finite` and `solve_lasing` accept maps of local `detuning` and `loss`, for electrodes smaller than the cavity and gradients. See `examples/electrode.py`.
+- `solve_carriers` gives the carrier density for a map of the current, with diffusion, nonlinear recombination, stimulated emission and losses at the sides. `GainMedium.maps` turns it into the detuning and loss maps of `solve_lasing`.
 
 ### Changed
 
