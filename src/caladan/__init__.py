@@ -23,6 +23,7 @@ from .lasing import (
     solve_threshold_gain,
 )
 from .mode import BraggReference, TEMode, solve_bragg, solve_te, solve_te_modes
+from .output import LightCurrent, solve_light_current
 from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
 
@@ -38,6 +39,7 @@ __all__ = [
     "Incidence",
     "Lattice",
     "LasingModes",
+    "LightCurrent",
     "Layer",
     "Material",
     "PeriodicMode",
@@ -53,6 +55,7 @@ __all__ = [
     "solve_far_field",
     "solve_finite",
     "solve_lasing",
+    "solve_light_current",
     "solve_periodic",
     "solve_source",
     "solve_stack",
