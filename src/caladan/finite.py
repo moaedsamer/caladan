@@ -43,11 +43,23 @@ class FiniteMode:
 
     @property
     def edge_loss(self) -> float:
-        """Power lost through the four cavity edges, in inverse metres."""
+        """Power lost through the four cavity edges, in inverse metres.
+
+        This is the light that arrives minus the light that the edges send back.
+        """
         rx, sx, ry, sy = self.faces
-        leaving = (rx[:, -1], sx[:, 0], ry[-1], sy[0])
+        returning = (rx[:, 0], sx[:, -1], ry[0], sy[-1])
+        return self._leaving - self._flux(returning)
+
+    @property
+    def _leaving(self) -> float:
+        """Power that arrives at the four edges, in inverse metres."""
+        rx, sx, ry, sy = self.faces
+        return self._flux((rx[:, -1], sx[:, 0], ry[-1], sy[0]))
+
+    def _flux(self, edges) -> float:
         # Reference: Liang 2012 Eqs. 28-29, on the faces and cells of the grid.
-        power = sum(np.vdot(face, face).real for face in leaving)
+        power = sum(np.vdot(face, face).real for face in edges)
         cell = self.length / self.fields.shape[-1]
         return float(power / np.vdot(self.fields, self.fields).real / cell)
 
@@ -71,9 +83,12 @@ class FiniteMode:
         return self.upward_loss + self.downward_loss
 
     @property
-    def _cavity_loss(self) -> float:
-        """Amplitude loss without the absorption or gain in the layers."""
-        return self.amplitude_loss - self.absorption_loss / 2
+    def _allowance(self) -> float:
+        """Amplitude loss that dropped_detuning is measured against in resolved."""
+        lost = self.edge_loss + self.surface_loss
+        # Why: Between good mirrors even a uniform mode loses nothing. A fifth of the
+        # Why: loss without returning light keeps it, but not modes that vary fast.
+        return max(lost, (self._leaving + self.surface_loss) / 5) / 2
 
     @property
     def absorption_loss(self) -> float:
@@ -150,12 +165,13 @@ class FiniteMode:
 
         A mode is resolved if roughness is below 0.3, about eight cells per
         period, and dropped_detuning is below a quarter of the amplitude loss without
-        absorption.
+        absorption. Between reflecting edges, 5% of the loss that the mode would have
+        without reflections is enough.
         The band-edge modes A and B of the Liang 2012 devices stay under 7% from
         70 µm to 2 mm. The quarter is a judgment, because other modes fill the
         range up to the cell-to-cell ones without a gap.
         """
-        limit = 0.25 * self._cavity_loss
+        limit = 0.25 * self._allowance
         return bool(self.roughness < 0.3 and self.dropped_detuning < limit)
 
 
@@ -277,6 +293,48 @@ def _fix_basis(solutions, operator, average, n):
     return fixed
 
 
+def _edges(reflectivity) -> np.ndarray:
+    """Return the amplitude reflectivity of the left, right, lower and upper edge."""
+    edges = np.array(reflectivity, dtype=complex)
+    if edges.shape not in ((), (4,)):
+        raise ValueError("reflectivity must be one number or four")
+    # Why: A comparison with NaN is false, so this rejects it too. Rounding can put
+    # Why: exp(i phase) just above one.
+    if not np.all(abs(edges) <= 1 + 1e-12):
+        raise ValueError("reflectivity must not exceed one in magnitude")
+    return np.broadcast_to(edges, 4)
+
+
+def _upstream(n: int, edges: np.ndarray):
+    """Map the downstream face of each cell to the one that feeds it."""
+    # Reference: Liang 2012 Eqs. 21-22. Empty shift rows have no neighbor.
+    shift = sparse.diags(np.ones(n - 1), -1)
+    x = sparse.kron(sparse.eye(n), shift)
+    y = sparse.kron(shift, sparse.eye(n))
+    cells = np.arange(4 * n * n).reshape(4, n, n)
+    rx, sx, ry, sy = cells
+    # Why: At an edge, the wave that leaves feeds the one that enters.
+    entering = np.stack([rx[:, 0], sx[:, -1], ry[0], sy[-1]])
+    leaving = np.stack([sx[:, 0], rx[:, -1], sy[0], ry[-1]])
+    returned = sparse.coo_matrix(
+        (np.repeat(edges, n), (entering.ravel(), leaving.ravel())),
+        shape=(cells.size,) * 2,
+    )
+    return (sparse.block_diag([x, x.T, y, y.T]) + returned).tocsr()
+
+
+def _faces(waves: np.ndarray, edges: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Add the waves that the edges send back to the downstream faces."""
+    rx, sx, ry, sy = waves
+    left, right, lower, upper = edges
+    return (
+        np.hstack([left * sx[:, :1], rx]),
+        np.hstack([sx, right * rx[:, -1:]]),
+        np.vstack([lower * sy[:1], ry]),
+        np.vstack([sy, upper * ry[-1:]]),
+    )
+
+
 def solve_finite(
     coefficients: Coupling,
     length: float,
@@ -284,12 +342,18 @@ def solve_finite(
     sections: int,
     target: complex,
     count: int = 1,
+    reflectivity: complex | tuple[complex, ...] = 0,
 ) -> tuple[FiniteMode, ...]:
     """Find count modes nearest dimensionless target on a square of side length (m).
 
     Use sections cells per side. The downstream face vector has unit norm.
     Every returned mode has a relative residual below 1e-9. Raise RuntimeError
     if a mode cannot be found to that accuracy.
+
+    reflectivity is the complex amplitude that an edge sends back, for all edges or
+    for the left, right, lower and upper one. It is the ratio of the incoming to the
+    outgoing wave at the edge, so its phase includes where the edge cuts the lattice.
+    The angle of the light and its polarization are not considered.
 
     Repeated calls return the same fields. The phase of a mode makes its overlap
     with a fixed smooth reference real and positive, so it varies smoothly with
@@ -308,11 +372,8 @@ def solve_finite(
     ):
         raise ValueError("expected finite 4 × 4 coupling and finite target")
 
-    # Reference: Liang 2012 Eqs. 21-22. Empty shift rows insert zero inflow.
-    shift = sparse.diags(np.ones(n - 1), -1)
-    x = sparse.kron(sparse.eye(n), shift)
-    y = sparse.kron(shift, sparse.eye(n))
-    upstream = sparse.block_diag([x, x.T, y, y.T], format="csr")
+    edges = _edges(reflectivity)
+    upstream = _upstream(n, edges)
     identity = sparse.eye(4 * n * n)
     average = (identity + upstream) * 0.5
     coupling = sparse.kron(length * matrix, sparse.eye(n * n), format="csr")
@@ -332,13 +393,7 @@ def solve_finite(
     modes = []
     for value, v, residual in solutions:
         cells = average @ v
-        rx, sx, ry, sy = v.reshape(4, n, n)
-        faces = (
-            np.pad(rx, ((0, 0), (1, 0))),
-            np.pad(sx, ((0, 0), (0, 1))),
-            np.pad(ry, ((1, 0), (0, 0))),
-            np.pad(sy, ((0, 1), (0, 0))),
-        )
+        faces = _faces(v.reshape(4, n, n), edges)
         fields = cells.reshape(4, n, n)
         modes.append(FiniteMode(value, faces, fields, residual, length, coefficients))
     return tuple(modes)

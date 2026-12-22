@@ -79,7 +79,7 @@ class LasingTests(unittest.TestCase):
 
     def test_any_basis_of_a_degenerate_pair_works(self):
         # Why: The eigensolver returns a pair in a basis that depends on the machine.
-        spectrum = lasing._spectrum(self.terms["CC"], 150e-6)
+        spectrum = lasing._spectrum(self.terms["CC"], 150e-6, np.zeros(4))
         limit = 1e-7
         pairs = [
             (i, j)
