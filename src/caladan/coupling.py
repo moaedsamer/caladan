@@ -9,7 +9,7 @@ import numpy as np
 from scipy.constants import c
 from scipy.special import roots_legendre
 
-from .geometry import Structure
+from .geometry import Structure, _integer
 from .mode import solve_bragg
 
 
@@ -41,10 +41,8 @@ def solve_coupling(
     order sets Gauss-Legendre nodes per dimension for radiation and higher orders.
     cutoff bounds both intermediate indices. Zero disables higher orders.
     """
-    if type(order) is not int or order < 1:
-        raise ValueError("quadrature order must be a positive integer")
-    if type(cutoff) is not int or cutoff < 0:
-        raise ValueError("cutoff must be a nonnegative integer")
+    order = _integer(order, "quadrature order", 1)
+    cutoff = _integer(cutoff, "cutoff", 0)
     films = [i for i, layer in enumerate(structure.layers) if layer.pattern is not None]
     if len(films) != 1:
         raise ValueError("coupling requires exactly one patterned layer")

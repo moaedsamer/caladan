@@ -7,7 +7,7 @@ from scipy import sparse
 from scipy.sparse.linalg import LinearOperator, eigs, splu
 
 from .coupling import Coupling
-from .geometry import _positive
+from .geometry import _integer, _positive
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,11 +37,8 @@ def solve_finite(
     Use sections cells per side. The downstream face vector has unit norm.
     """
     _positive(length, "length")
-    n = sections
-    if type(n) is not int or n < 2:
-        raise ValueError("sections must be an integer of at least 2")
-    if type(count) is not int or not 1 <= count <= 4 * n * n - 2:
-        raise ValueError("count must be between 1 and 4*sections**2 - 2")
+    n = _integer(sections, "sections", 2)
+    count = _integer(count, "count", 1, 4 * n * n - 2)
     matrix = coefficients.direct + coefficients.higher + coefficients.radiation
     if (
         matrix.shape != (4, 4)

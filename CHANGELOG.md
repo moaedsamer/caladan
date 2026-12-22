@@ -25,3 +25,7 @@
 
 - Comparisons with published results now live in `benchmarks/`, one directory per paper. See `benchmarks/README.md` for how to run them.
 - Caladan now uses Python and SciPy. Contributors can install the project with `python -m pip install -e .` without building a Rust extension.
+
+### Fixed
+
+- `order`, `cutoff`, `sections` and `count` accept NumPy integers.

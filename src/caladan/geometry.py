@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from dataclasses import KW_ONLY, dataclass
 from operator import index
 
+import numpy as np
 from scipy.special import j1
 
 Vector = tuple[float, float]
@@ -21,6 +22,22 @@ def liang_indices(m: int, n: int) -> tuple[int, int]:
 def _positive(value: float, name: str) -> None:
     if not math.isfinite(value) or value <= 0:
         raise ValueError(f"{name} must be positive and finite")
+
+
+def _integer(value: int, name: str, low: int, high: float = math.inf) -> int:
+    """Return value as an int if it is an integer within [low, high]."""
+    limits = f"at least {low}" if high == math.inf else f"between {low} and {high}"
+    message = f"{name} must be an integer {limits}"
+    # Why: Booleans can support operator.index, but a flag is not a size.
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(message)
+    try:
+        result = index(value)
+    except TypeError:
+        raise ValueError(message) from None
+    if not low <= result <= high:
+        raise ValueError(message)
+    return result
 
 
 def _vector(vector: Vector) -> Vector:
