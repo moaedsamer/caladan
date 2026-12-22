@@ -16,7 +16,7 @@ from .geometry import (
     liang_indices,
 )
 from .mode import BraggReference, TEMode, solve_bragg, solve_te, solve_te_modes
-from .periodic import PeriodicMode, solve_periodic
+from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
 
 __all__ = [
@@ -47,4 +47,5 @@ __all__ = [
     "solve_stack",
     "solve_te",
     "solve_te_modes",
+    "track_modes",
 ]

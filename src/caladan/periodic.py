@@ -1,18 +1,37 @@
 """Infinite periodic four-wave spectrum near Bragg."""
 
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.constants import c
+from scipy.optimize import linear_sum_assignment
 
 from .coupling import Coupling
 from .geometry import _positive
 from .mode import BraggReference
 
+# Why: Rx and Sx carry Ey along +x and -x, and Ry and Sy carry Ex along +y and -y.
+# Why: Each operation moves the waves and turns their field.
+_QUARTER = np.array([[0, 0, 0, 1], [0, 0, 1, 0], [-1, 0, 0, 0], [0, -1, 0, 0]])
+_OPERATIONS = {
+    "half_turn": _QUARTER @ _QUARTER,
+    "quarter_turn": _QUARTER,
+    "mirror_x": np.array([[0, 1, 0, 0], [1, 0, 0, 0], [0, 0, -1, 0], [0, 0, 0, -1]]),
+    "mirror_y": np.array([[-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0]]),
+    "mirror_diagonal": np.array(
+        [[0, 0, 1, 0], [0, 0, 0, 1], [1, 0, 0, 0], [0, 1, 0, 0]]
+    ),
+}
+
 
 @dataclass(frozen=True, slots=True, eq=False)
 class PeriodicMode:
-    """Unit-norm right eigenvector, angular frequency (rad/s) and rates (m⁻¹)."""
+    """Unit-norm right eigenvector, angular frequency (rad/s) and rates (m⁻¹).
+
+    label gives the order in frequency, as in Liang's papers. It can pass from one
+    physical mode to another in a sweep. Use parity or track_modes to follow one.
+    """
 
     label: str
     amplitudes: np.ndarray
@@ -25,6 +44,20 @@ class PeriodicMode:
     def power_loss(self) -> float:
         """Power attenuation in inverse metres."""
         return 2 * self.amplitude_loss
+
+    def parity(self, operation: str) -> float:
+        """Real part of the overlap of the field with its image, from -1 to 1.
+
+        operation is "half_turn", "quarter_turn", "mirror_x" (x to -x),
+        "mirror_y" (y to -y) or "mirror_diagonal" (x and y exchanged), about the
+        origin of the cell. The result is 1 or -1 if the hole has that symmetry
+        and the mode is not degenerate. Modes that are even under a half turn do
+        not radiate along the surface normal.
+        """
+        if operation not in _OPERATIONS:
+            raise ValueError(f"operation must be one of {', '.join(_OPERATIONS)}")
+        image = _OPERATIONS[operation] @ self.amplitudes
+        return float(np.vdot(self.amplitudes, image).real)
 
 
 def solve_periodic(
@@ -59,3 +92,67 @@ def solve_periodic(
         omega = reference.omega + c * value.real / reference.effective_index
         modes.append(PeriodicMode(label, v, omega, value.real, -value.imag, residual))
     return tuple(modes)
+
+
+def _subspaces(modes: Sequence[PeriodicMode]) -> list[tuple[list[int], np.ndarray]]:
+    """Group modes of equal value, each with an orthonormal basis."""
+    values = np.array([m.detuning - 1j * m.amplitude_loss for m in modes])
+    limit = 1e-7 * np.max(abs(values))
+    groups: list[list[int]] = []
+    for i, value in enumerate(values):
+        for group in groups:
+            if abs(value - values[group[0]]) <= limit:
+                group.append(i)
+                break
+        else:
+            groups.append([i])
+    return [
+        (group, np.linalg.qr(np.column_stack([modes[i].amplitudes for i in group]))[0])
+        for group in groups
+    ]
+
+
+def track_modes(
+    sweep: Iterable[Sequence[PeriodicMode]],
+) -> list[tuple[PeriodicMode, ...]]:
+    """Reorder the modes of a sweep so that each position follows one physical mode.
+
+    sweep holds the result of solve_periodic at neighboring points. The first
+    point keeps its order. Each later mode is matched by the overlap of its
+    amplitudes with the point before, so holes need no symmetry. Degenerate modes
+    are matched as a subspace and turned to fit the point before. Where a pair
+    splits, its members have no earlier identity and take either position. Raise
+    ValueError when a mode keeps less than half of its power in the field before,
+    which calls for smaller steps.
+    """
+    tracked: list[tuple[PeriodicMode, ...]] = []
+    for point, modes in enumerate(sweep):
+        if len(modes) != 4:
+            raise ValueError("each point must hold the four modes of solve_periodic")
+        if not tracked:
+            tracked.append(tuple(modes))
+            continue
+        before = np.column_stack([mode.amplitudes for mode in tracked[-1]])
+        groups = _subspaces(modes)
+        shares, single = np.empty((4, 4)), np.empty((4, 4))
+        for old, p in _subspaces(tracked[-1]):
+            for new, q in groups:
+                block = np.ix_(old, new)
+                # Why: One mode inside the space of a pair keeps its whole power there.
+                overlap = np.linalg.norm(p.conj().T @ q) ** 2
+                shares[block] = overlap / min(len(old), len(new))
+                single[block] = abs(before[:, old].conj().T @ q) ** 2
+        rows, columns = linear_sum_assignment(-shares - 1e-6 * single)
+        if np.min(shares[rows, columns]) < 0.5:
+            raise ValueError(
+                f"a mode changes too much before point {point}; use smaller steps"
+            )
+        position = {column: row for row, column in zip(rows, columns, strict=True)}
+        order = {}
+        for new, q in groups:
+            chosen = [position[i] for i in new]
+            left, _, right = np.linalg.svd(q.conj().T @ before[:, chosen])
+            for row, i, v in zip(chosen, new, (q @ left @ right).T, strict=True):
+                order[row] = replace(modes[i], amplitudes=v)
+        tracked.append(tuple(order[row] for row in range(4)))
+    return tracked
