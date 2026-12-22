@@ -1,14 +1,14 @@
 """Bound TE modes of the cell-averaged, lossless guide."""
 
 import math
-from bisect import bisect_right
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
+import numpy as np
 from scipy.constants import c
-from scipy.integrate import quad
 from scipy.linalg import eigh_tridiagonal
 from scipy.optimize import brentq
+from scipy.special import roots_legendre
 
 from .geometry import Structure, _positive
 
@@ -21,6 +21,13 @@ def _basis(q: float, x: float) -> tuple[float, float]:
     if q > 0:
         return math.sin(h * x) / h, math.cos(h * x)
     return math.sinh(h * x) / h, math.cosh(h * x)
+
+
+def _sine(q, x):
+    """Array form of the solution returned by _basis."""
+    h = np.sqrt(abs(q))
+    ratio = np.where(q > 0, np.sin(h * x), np.sinh(h * x)) / np.where(q == 0, 1, h)
+    return np.where(q == 0, x, ratio)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,29 +45,36 @@ class _Profile:
     lower_decay: float
     upper_decay: float
 
-    def __call__(self, z: float) -> float:
-        if math.isnan(z):
+    def __call__(self, z):
+        """Return the field at each height, with the shape of z."""
+        z = np.asarray(z, dtype=float)
+        if np.isnan(z).any():
             raise ValueError("z cannot be NaN")
-        k, nodes, amplitudes = self.k, self.nodes, self.amplitudes
-        if z < 0:
-            return amplitudes[0] * math.exp(self.lower_decay * z)
-        if z >= nodes[-1]:
-            return amplitudes[-1] * math.exp(-self.upper_decay * (z - nodes[-1]))
-        i = bisect_right(nodes, z) - 1
-        q = self.curvatures[i]
-        left = _basis(q, k * (nodes[i + 1] - z))[0]
-        right = _basis(q, k * (z - nodes[i]))[0]
-        return (amplitudes[i] * left + amplitudes[i + 1] * right) / _basis(
-            q, k * (nodes[i + 1] - nodes[i])
-        )[0]
+        nodes = np.array(self.nodes)
+        amplitudes = np.array(self.amplitudes)
+        inside = np.clip(z, 0, nodes[-1])
+        i = np.clip(np.searchsorted(nodes, inside, "right") - 1, 0, len(nodes) - 2)
+        q = np.array(self.curvatures)[i]
+        start, stop = nodes[i], nodes[i + 1]
+        film = (
+            amplitudes[i] * _sine(q, self.k * (stop - inside))
+            + amplitudes[i + 1] * _sine(q, self.k * (inside - start))
+        ) / _sine(q, self.k * (stop - start))
+        below = np.exp(self.lower_decay * np.minimum(z, 0))
+        above = np.exp(-self.upper_decay * np.maximum(z - nodes[-1], 0))
+        field = film * below * above
+        return field if field.ndim else float(field)
 
 
 @dataclass(frozen=True, slots=True)
 class TEMode:
-    """Propagation constant (rad/m) and unit-power field at height z (m)."""
+    """Propagation constant (rad/m) and unit-power field at height z (m).
+
+    field accepts a number or an array of any shape.
+    """
 
     beta: float
-    field: Callable[[float], float]
+    field: Callable
 
 
 def solve_te(structure: Structure, wavelength: float) -> TEMode:
@@ -199,20 +213,14 @@ def _normalize(match: _Match) -> tuple[TEMode, tuple[float, ...]]:
         top_decay,
     )
 
+    # Why: Segments span at most a quarter period, where 16 nodes are exact to rounding.
+    points, weights = roots_legendre(16)
+    starts, widths = np.array(nodes[:-1]), np.diff(nodes)
+    samples = profile(starts[:, None] + widths[:, None] * (points + 1) / 2)
+    segments = (samples**2 @ weights) * widths / 2
     powers = [profile.amplitudes[0] ** 2 / (2 * bottom_decay)]
     for start, stop in zip(match.ends[:-1], match.ends[1:], strict=True):
-        powers.append(
-            sum(
-                quad(
-                    lambda z: profile(z) ** 2,
-                    nodes[i],
-                    nodes[i + 1],
-                    epsabs=0,
-                    epsrel=1e-12,
-                )[0]
-                for i in range(start, stop)
-            )
-        )
+        powers.append(float(segments[start:stop].sum()))
     powers.append(profile.amplitudes[-1] ** 2 / (2 * top_decay))
     power = sum(powers)
     norm = math.sqrt(power)

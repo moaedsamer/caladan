@@ -103,8 +103,8 @@ def solve_coupling(
     profile = ref.mode.field
     # Why: Integrate twice over z' < z to avoid the diagonal cusp in Eq. 26b.
     distances = width * t[:, None] * (1 - t)
-    samples = np.array([[profile(bottom + z * u) for u in t] for z in width * t])
-    outer = np.array([profile(bottom + z) for z in width * t])
+    samples = profile(bottom + width * np.outer(t, t))
+    outer = profile(bottom + width * t)
     weighted = width**2 * (weights * t * outer)[:, None] * weights * samples
 
     def green(decay):

@@ -1,6 +1,7 @@
 import math
 import unittest
 
+import numpy as np
 from scipy.integrate import quad
 from stacks import liang_2011
 
@@ -134,3 +135,20 @@ class ModeTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "square"):
             cal.solve_bragg(guide)
+
+    def test_profile_accepts_arrays(self):
+        a = 295e-9
+        field = cal.solve_bragg(liang_2011()).mode.field
+        z = np.array([-math.inf, -a, 0, 0.1 * a, 0.2 * a, 0.6 * a, 0.9 * a, 2 * a])
+        z = np.append(z, [math.nextafter(0.2 * a, 0), math.inf])
+        scalars = [field(x) for x in z]
+        for value in scalars:
+            self.assertIs(type(value), float)
+        self.assertEqual((scalars[0], scalars[-1]), (0, 0))
+        np.testing.assert_allclose(field(z), scalars, rtol=1e-15)
+        np.testing.assert_array_equal(field(list(z)), field(z))
+        np.testing.assert_array_equal(field(z.reshape(2, 5)), field(z).reshape(2, 5))
+        self.assertEqual(field(np.zeros((0, 3))).shape, (0, 3))
+        self.assertIs(type(field(np.float64(0))), float)
+        with self.assertRaisesRegex(ValueError, "NaN"):
+            field([0, math.nan])
