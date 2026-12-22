@@ -41,10 +41,14 @@ class LightCurrent:
         return self.upward + self.downward
 
 
-def _threshold(structure, reference, mode, medium) -> tuple[float, float]:
-    """Return the confinement and the carrier density that balances every loss."""
+def _reject_gain(structure: Structure) -> None:
     if any(x.active and x.material.n.imag < 0 for x in structure.layers):
         raise ValueError("active layers must not have gain, because medium adds it")
+
+
+def _threshold(structure, reference, mode, medium) -> tuple[float, float]:
+    """Return the confinement and the carrier density that balances every loss."""
+    _reject_gain(structure)
     if np.any(np.imag(mode.shift) > 0):
         raise ValueError("the loss map must not have gain, because medium adds it")
     passive = solve_threshold_gain(structure, reference, mode)

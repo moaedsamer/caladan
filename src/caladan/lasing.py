@@ -81,6 +81,12 @@ def solve_threshold_gain(
         raise ValueError("reference and mode must belong to the same guided mode")
     if mode.power_loss <= 0:
         raise ValueError("the mode already has net gain")
+    confinement = _confinement(structure, reference)
+    return ThresholdGain(mode.power_loss, mode.power_loss / confinement, confinement)
+
+
+def _confinement(structure: Structure, reference: BraggReference) -> float:
+    """Return the ratio of modal gain to the gain of the active layers."""
     confinement = 0.0
     for layer, overlap in zip(structure.layers, reference.overlaps[1:-1], strict=True):
         if layer.active:
@@ -89,7 +95,7 @@ def solve_threshold_gain(
             confinement += overlap * layer.material.n.real / reference.effective_index
     if not confinement:
         raise ValueError("mark at least one layer as active to find its gain")
-    return ThresholdGain(mode.power_loss, mode.power_loss / confinement, confinement)
+    return confinement
 
 
 def _spectrum(coupling: Coupling, length, edges, shift) -> list[FiniteMode]:
