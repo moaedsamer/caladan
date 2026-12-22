@@ -1,3 +1,4 @@
+import cmath
 import math
 import unittest
 from dataclasses import replace
@@ -56,6 +57,34 @@ class HigherTests(unittest.TestCase):
             )
             np.testing.assert_allclose(
                 result.orders[1, 1][row, 0], expected, rtol=1e-10
+            )
+
+    def test_absorption_scales_the_field_along_the_scattering_vector(self):
+        # Why: Along G, D vanishes, so E follows from the ratio of two Fourier
+        # Why: coefficients. A common factor of the permittivity must factor out.
+        def order(factor):
+            base = structure("ET")
+            film = base.layers[6]
+            host, air = (
+                cal.Material(m.name, cmath.sqrt(factor * m.epsilon))
+                for m in (film.material, film.pattern.material)
+            )
+            layer = replace(
+                film, material=host, pattern=replace(film.pattern, material=air)
+            )
+            guide = cal.Structure(
+                base.lattice,
+                [*base.layers[:6], layer, *base.layers[7:]],
+                lower=base.lower,
+                upper=base.upper,
+            )
+            # Why: In the order (2, 0), Ex of Ry and Sy lies along G.
+            return cal.solve_coupling(guide, cutoff=2).orders[2, 0][2:, 2:]
+
+        lossless = order(1)
+        for eta in (0.005, -0.005):
+            np.testing.assert_allclose(
+                order(1 + 1j * eta), (1 + 1j * eta) * lossless, rtol=1e-9
             )
 
     def test_square_cutoff_convergence(self):

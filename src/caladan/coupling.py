@@ -240,7 +240,7 @@ def solve_coupling(
         stack = _Stack.build(exterior, math.tau / k, math.sqrt(along))
         return k**2 * _green(stack, profiles, k**2 * average - along, reflections)[0]
 
-    longitudinal = np.diag(-overlaps / average)
+    longitudinal = np.diag(-overlaps / coefficients(0, 0))
     zero_contrast = all(
         hole.material.epsilon == layers[i].material.epsilon
         for i in films
