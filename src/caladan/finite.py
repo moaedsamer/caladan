@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import sparse
+from scipy.linalg.blas import zgemv
 from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs, splu
 
 from .coupling import Coupling
@@ -146,7 +147,9 @@ def _largest(inverse, count):
     basis = np.linalg.qr(vectors)[0]
 
     def deflate(v):
-        return v - basis @ (basis.conj().T @ v)
+        # Why: NumPy and SciPy have separate BLAS threads, which wait for each other if
+        # Why: the search alternates between them. SciPy's own product avoids that.
+        return v - zgemv(1, basis, zgemv(1, basis, v, trans=2))
 
     # Why: One start vector sees one copy of a repeated eigenvalue. Remove what was
     # Why: found and search again from a new vector until nothing larger remains.
