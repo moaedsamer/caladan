@@ -36,6 +36,7 @@
 - `outline()` on every hole returns its boundary, and `examples/draw_structure.py` draws the layer stack, the guided mode and the unit cell.
 - `Coupling.upward` and `Coupling.downward`, and `FiniteMode.upward_loss` and `FiniteMode.downward_loss`, separate the light that leaves through each surface.
 - `benchmarks/rcwa` compares the radiation of a PCSEL near an air surface with RCWA.
+- `solve_coupling` accepts several patterned layers, for stacked patterns and holes that change with depth.
 
 ### Changed
 

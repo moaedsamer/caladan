@@ -86,6 +86,70 @@ def _check_reflections(stack, film):
         )
 
 
+@dataclass(frozen=True, slots=True)
+class _Profile:
+    """Guided mode in one film, on the nodes of a double integral over z' < z."""
+
+    film: int
+    width: float
+    t: np.ndarray
+    single: np.ndarray
+    double: np.ndarray
+
+    @classmethod
+    def build(cls, mode, layers, film, order):
+        bottom = sum(layer.thickness for layer in layers[:film])
+        width = layers[film].thickness
+        nodes, weights = roots_legendre(order)
+        t = (nodes + 1) / 2
+        weights = weights / 2
+        outer = mode.field(bottom + width * t)
+        # Why: Integrate twice over z' < z to avoid the diagonal cusp in Eq. 26b.
+        samples = mode.field(bottom + width * np.outer(t, t))
+        double = width**2 * (weights * t * outer)[:, None] * weights * samples
+        return cls(film, width, t, weights * width * outer, double)
+
+
+def _green(stack, profiles, squares, reflections):
+    """Overlaps of the outgoing Green function with the guided mode.
+
+    squares holds the squared vertical wavenumber in each film without reflections,
+    as in Liang's papers. Return the matrix between films, and the amplitude that a
+    source in each film sends out of the top and the bottom.
+    """
+    size = len(profiles)
+    overlaps = np.zeros((size, size), complex)
+    rises, falls, above, below = np.zeros((4, size), complex)
+    flipped = stack.flipped()
+    for i, (p, square) in enumerate(zip(profiles, squares, strict=True)):
+        medium = p.film + 1
+        decay = -1j * (stack.q[medium] if reflections else np.sqrt(complex(square)))
+        rises[i] = p.single @ np.exp(-decay * p.width * p.t)
+        falls[i] = p.single @ np.exp(-decay * p.width * (1 - p.t))
+        phase = np.exp(-decay * p.width)
+        up, down = (stack.up[medium], stack.down[medium]) if reflections else (0, 0)
+        # Why: Light that leaves one face returns and adds up over all round trips.
+        trips = 1 / (1 - up * down * phase**2) / (2 * decay)
+        distances = p.width * p.t[:, None] * (1 - p.t)
+        overlaps[i, i] = np.sum(p.double * np.exp(-decay * distances)) / decay
+        overlaps[i, i] += trips * (
+            up * falls[i] ** 2
+            + down * rises[i] ** 2
+            + 2 * up * down * phase * rises[i] * falls[i]
+        )
+        above[i] = trips * (falls[i] + down * phase * rises[i])
+        below[i] = trips * (rises[i] + up * phase * falls[i])
+        if reflections:
+            down_waves = flipped.travel(len(stack.q) - 1 - medium, below[i])
+            # Why: Reciprocity gives the light that travels up between films.
+            for j in range(i):
+                fall, rise = down_waves[p.film - profiles[j].film - 1]
+                overlaps[i, j] = overlaps[j, i] = fall * falls[j] + rise * rises[j]
+            above[i] = stack.travel(medium, above[i])[-1][0]
+            below[i] = down_waves[-1][0]
+    return overlaps, above, below
+
+
 def solve_coupling(
     structure: Structure,
     *,
@@ -94,7 +158,10 @@ def solve_coupling(
     mode: int | None = None,
     reflections: bool = True,
 ) -> Coupling:
-    """Compute Bragg coupling for a square guide with one patterned film.
+    """Compute Bragg coupling for a square guide with patterned films.
+
+    Light that starts in one film can end in another. A hole that changes with
+    depth is a stack of films, each with its own pattern.
 
     order sets Gauss-Legendre nodes per dimension for radiation and higher orders.
     cutoff bounds both intermediate indices. Zero disables higher orders. By
@@ -104,7 +171,7 @@ def solve_coupling(
     explicit cutoff gives the plain sum, as in Liang's papers with a cutoff of 10.
 
     Radiation includes the light that surfaces, mirrors and other layers reflect
-    back into the patterned film. reflections=False computes it as if the film
+    back into the patterned films. reflections=False computes it as if a single film
     continued without end above and below, as in Liang's papers, and warns if the
     rest of the stack reflects more than 2% of the power on either side. waves
     then holds the field at the upper face of the film.
@@ -114,97 +181,70 @@ def solve_coupling(
     order = _integer(order, "quadrature order", 1)
     extrapolate = cutoff is None
     cutoff = 20 if extrapolate else _integer(cutoff, "cutoff", 0)
-    films = [i for i, layer in enumerate(structure.layers) if layer.pattern is not None]
-    if len(films) != 1:
-        raise ValueError("coupling requires exactly one patterned layer")
-    i = films[0]
+    films = [i for i, layer in enumerate(structure.layers) if layer.holes]
+    if not films:
+        raise ValueError("coupling requires a patterned layer")
+    if not reflections and len(films) > 1:
+        raise ValueError("reflections=False requires exactly one patterned layer")
 
     @cache
-    def coefficient(m, n):
-        return structure.epsilon_fourier(i, m, n)
+    def coefficients(m, n):
+        """Fourier coefficient of the permittivity of every patterned film."""
+        return np.array([structure.epsilon_fourier(i, m, n) for i in films])
 
     ref = _solve_bragg(structure, mode, stacklevel=3)
     k = ref.omega / c
     exterior = _transparent(structure)
     vertical = _Stack.build(exterior, math.tau / k)
     if not reflections:
-        _check_reflections(vertical, i)
+        _check_reflections(vertical, films[0])
     beta = math.tau / math.hypot(*structure.lattice.a1)
     scale = -(k**2) / (2 * beta)
-    direct = np.zeros((4, 4), complex)
+    overlaps = np.array([ref.overlaps[i + 1] for i in films])
     basic = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    direct = np.zeros((4, 4), complex)
     for row, (m, n) in enumerate(basic):
-        direct[row, row ^ 1] = scale * ref.patterned_overlap * coefficient(2 * m, 2 * n)
+        direct[row, row ^ 1] = scale * (overlaps @ coefficients(2 * m, 2 * n))
     layers = structure.layers
-    bottom = sum(layer.thickness for layer in layers[:i])
-    width = layers[i].thickness
-    q = k * math.sqrt(coefficient(0, 0).real)
-    nodes, weights = roots_legendre(order)
-    t = (nodes + 1) / 2
-    weights = weights / 2
-    profile = ref.mode.field
-    # Why: Integrate twice over z' < z to avoid the diagonal cusp in Eq. 26b.
-    distances = width * t[:, None] * (1 - t)
-    samples = profile(bottom + width * np.outer(t, t))
-    outer = profile(bottom + width * t)
-    weighted = width**2 * (weights * t * outer)[:, None] * weights * samples
+    average = coefficients(0, 0).real
+    profiles = [_Profile.build(ref.mode, layers, i, order) for i in films]
 
-    def green(decay, stack):
-        """Overlap of the outgoing Green function with the mode profile.
-
-        Return it with the amplitudes that leave through the upper and lower face.
-        """
-        if reflections:
-            decay = -1j * stack.q[i + 1]
-        rise = np.sum(weights * width * outer * np.exp(-decay * width * t))
-        fall = np.sum(weights * width * outer * np.exp(-decay * width * (1 - t)))
-        phase = np.exp(-decay * width)
-        up, down = (stack.up[i + 1], stack.down[i + 1]) if reflections else (0, 0)
-        # Why: Light that leaves one face returns and adds up over all round trips.
-        trips = 1 / (1 - up * down * phase**2) / (2 * decay)
-        reflected = up * fall**2 + down * rise**2 + 2 * up * down * phase * rise * fall
-        overlap = np.sum(weighted * np.exp(-decay * distances)) / decay
-        return (
-            overlap + trips * reflected,
-            trips * (fall + down * phase * rise),
-            trips * (rise + up * phase * fall),
-        )
-
-    green_overlap, above, below = green(-1j * q, vertical)
+    green, above, below = _green(vertical, profiles, k**2 * average, reflections)
     radiation = np.zeros_like(direct)
     for start, (m, n) in enumerate(((1, 0), (0, 1))):
-        out = [coefficient(m, n), coefficient(-m, -n)]
+        out = np.array([coefficients(m, n), coefficients(-m, -n)])
         pair = slice(2 * start, 2 * start + 2)
-        radiation[pair, pair] = scale * k**2 * green_overlap * np.outer(out, out[::-1])
+        radiation[pair, pair] = scale * k**2 * out @ green @ out[::-1].T
 
-    outer_q = q, q
     if reflections:
-        above = vertical.travel(i + 1, above)[-1][0]
-        below = vertical.flipped().travel(len(layers) - i, below)[-1][0]
-        outer_q = vertical.q[[-1, 0]].real
+        outward = vertical.q[[-1, 0]].real
+    else:
+        outward = (k * math.sqrt(average[0]),) * 2
     # Reference: Liang 2012 thesis Eqs. 3.20a-3.20b, outgoing Green function.
-    sources = np.zeros((2, 4), complex)
-    for row, pair, (m, n) in ((0, slice(2, 4), (0, 1)), (1, slice(0, 2), (1, 0))):
-        sources[row, pair] = k**2 * np.array([coefficient(-m, -n), coefficient(m, n)])
-    waves = above * sources
+    waves, lower_waves = np.zeros((2, 2, 4), complex)
+    for amplitudes, emitted in ((above, waves), (below, lower_waves)):
+        for row, pair, (m, n) in ((0, slice(2, 4), (0, 1)), (1, slice(0, 2), (1, 0))):
+            sources = np.array([coefficients(-m, -n), coefficients(m, n)])
+            emitted[row, pair] = k**2 * sources @ amplitudes
     # Why: The Poynting flux q|E|^2 over the guided flux beta gives inverse metres.
     upward, downward = (
-        abs(amplitude) ** 2 * outward / beta * sources.conj().T @ sources
-        for amplitude, outward in zip((above, below), outer_q, strict=True)
+        q / beta * emitted.conj().T @ emitted
+        for q, emitted in zip(outward, (waves, lower_waves), strict=True)
     )
 
     @cache
     def transverse(radius2):
-        decay2 = radius2 * beta**2 - q**2
-        if decay2 <= 0:
+        along = radius2 * beta**2
+        if along <= k**2 * average.max():
             raise ValueError("higher orders must be evanescent in the patterned film")
-        stack = _Stack.build(exterior, math.tau / k, math.sqrt(radius2) * beta)
-        return k**2 * green(math.sqrt(decay2), stack)[0]
+        stack = _Stack.build(exterior, math.tau / k, math.sqrt(along))
+        return k**2 * _green(stack, profiles, k**2 * average - along, reflections)[0]
 
-    longitudinal = -ref.patterned_overlap / coefficient(0, 0).real
-    film = layers[i]
+    longitudinal = np.diag(-overlaps / average)
     zero_contrast = all(
-        hole.material.epsilon == film.material.epsilon for hole in film.holes
+        hole.material.epsilon == layers[i].material.epsilon
+        for i in films
+        for hole in layers[i].holes
     )
     orders = {}
     for m, n in product(range(-cutoff, cutoff + 1), repeat=2):
@@ -215,14 +255,15 @@ def solve_coupling(
             orders[m, n] = np.zeros_like(direct)
             continue
         # Reference: Liang 2011 Eqs. 34–36, projected onto Ey, Ey, Ex, Ex.
-        parallel = [n, n, m, m]
-        perpendicular = [-m, -m, n, n]
-        response = longitudinal * np.outer(parallel, parallel) + transverse(
-            radius2
-        ) * np.outer(perpendicular, perpendicular)
-        incoming = [coefficient(m - x, n - y) for x, y in basic]
-        outgoing = [coefficient(x - m, y - n) for x, y in basic]
-        orders[m, n] = scale / radius2 * response * np.outer(outgoing, incoming)
+        parallel = np.array([n, n, m, m])
+        perpendicular = np.array([-m, -m, n, n])
+        incoming = np.array([coefficients(m - x, n - y) for x, y in basic])
+        outgoing = np.array([coefficients(x - m, y - n) for x, y in basic])
+        orders[m, n] = (scale / radius2) * (
+            np.outer(parallel, parallel) * (outgoing @ longitudinal @ incoming.T)
+            + np.outer(perpendicular, perpendicular)
+            * (outgoing @ transverse(radius2) @ incoming.T)
+        )
     tail = None
     if extrapolate:
         # Why: The field along G jumps at the hole boundary, so the sum converges as
