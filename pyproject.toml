@@ -1,12 +1,12 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "caladan"
 version = "0.1.0"
 description = "Periodic optical structures for coupled-wave modeling of PCSELs"
-readme = "README.md"
+dynamic = ["readme"]
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -22,3 +22,16 @@ classifiers = [
 Repository = "https://github.com/oakb1ack/caladan"
 Issues = "https://github.com/oakb1ack/caladan/issues"
 Changelog = "https://github.com/oakb1ack/caladan/blob/main/CHANGELOG.md"
+
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{path = "README.md"}]
+
+# PyPI does not resolve relative links, so point them at the released tag.
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '!\[(.*?)\]\((?!https?:|#)(.+?)\)'
+replacement = '![\1](https://raw.githubusercontent.com/oakb1ack/caladan/v$HFPR_VERSION/\2)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?:|#)(.+?)\)'
+replacement = '](https://github.com/oakb1ack/caladan/blob/v$HFPR_VERSION/\1)'

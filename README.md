@@ -20,13 +20,17 @@ Time-dependent lasing is planned.
 
 ## Install
 
-Caladan needs Python 3.10–3.14. It depends on NumPy and SciPy.
+Caladan needs Python 3.10–3.14. It depends on NumPy and SciPy. Install it in a [virtual environment](https://docs.python.org/3/library/venv.html):
+
+```sh
+python -m pip install caladan
+```
+
+The examples and benchmarks are in the repository. To run them or use the latest changes, install from a checkout:
 
 ```sh
 git clone https://github.com/oakb1ack/caladan.git
 cd caladan
-python -m venv .venv
-source .venv/bin/activate
 python -m pip install .
 ```
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-22
+
 ### Added
 
 - Compare low-contrast cavity designs by wavelength, power loss, mode margin and beam width in `examples/design.py`.
