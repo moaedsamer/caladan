@@ -31,6 +31,7 @@ from .lasing import (
     solve_lasing,
     solve_threshold_gain,
 )
+from .materials import algaas_index
 from .mode import (
     BraggReference,
     TEMode,
@@ -75,6 +76,7 @@ __all__ = [
     "Study",
     "TEMode",
     "ThresholdGain",
+    "algaas_index",
     "check_convergence",
     "liang_indices",
     "solve_bragg",

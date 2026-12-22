@@ -4,6 +4,7 @@
 
 ### Added
 
+- Compare low-contrast cavity designs by wavelength, power loss, mode margin and beam width in `examples/design.py`.
 - Reproduce the Cerjan et al. Fig. 1(c) radiative Q map with an optional Meep benchmark.
 - License Caladan under MIT.
 - Report the installed version in `caladan.__version__`, ship inline types and provide citation metadata.
@@ -17,6 +18,7 @@
 - Include higher-order scattering in four-wave coupling with an adjustable square cutoff.
 - Compute separate direct and radiative four-wave coupling matrices in inverse metres.
 - Calculate complex Fourier coefficients for equilateral and right isosceles triangles and convert Liang harmonic indices.
+- Compute the real refractive index of AlGaAs at 23 °C with `algaas_index`.
 - Solve for the Bragg wavelength and group index with wavelength-dependent materials via `solve_dispersive_bragg`.
 - Find the square-lattice Bragg frequency, effective index and layer overlaps of the fundamental TE mode.
 - Solve for the fundamental bound TE propagation constant and normalized field at a fixed vacuum wavelength.

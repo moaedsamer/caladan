@@ -18,6 +18,7 @@ from pathlib import Path
 
 from benchmarks.cwt3d import run as cwt3d
 from benchmarks.fan_2002 import run as fan
+from benchmarks.gehrsitz_2000 import run as gehrsitz
 from benchmarks.liang_2011 import offset, tracking
 from benchmarks.liang_2011 import run as liang_2011
 from benchmarks.liang_2012 import beam, beam_figure, refinement, spectrum, thresholds
@@ -172,6 +173,13 @@ def records() -> list[Record]:
         return edges.get(key, {})
 
     return [
+        Record(
+            "gehrsitz_2000/results.csv",
+            lambda: printed(gehrsitz.main),
+            ("x", "nm"),
+            {"caladan": (1e-8, 0)},
+            {"caladan": lambda row: row["sample"]},
+        ),
         Record(
             "liang_2011/results.csv",
             lambda: printed(liang_2011.main),
