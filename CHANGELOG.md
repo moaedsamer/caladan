@@ -58,6 +58,7 @@
 - `solve_far_field(mode, theta_x, theta_y)` takes the coupling from the mode, so a beam cannot mix two devices. Remove the first argument from existing calls. `FiniteMode` has a new `coupling` field.
 - `solve_coupling` extrapolates higher orders to an infinite cutoff by default. Radiation losses of triangular holes change most: mode B of the Liang 2012 device rises from 1.69 to 2.90 /cm. Pass `cutoff=10` to get the previous results.
 - `solve_coupling` includes the light that the other layers, surfaces and mirrors reflect. Far fields carry the power that leaves through the top. Pass `reflections=False` for the previous model, which Liang's papers use.
+- Mode frequencies and the wavelength of `check_convergence` use the group index, as RCWA confirms for weak contrast. `BraggReference.group_index` reports it. Before, the distance of a mode from the Bragg frequency was 2 to 3% too large in a laser and about 23% in a slab in air.
 
 ### Fixed
 

@@ -137,7 +137,7 @@ def check_convergence(
         first, second = (
             _follow(m, coupling, length, count, reflectivity) for m in modes
         )
-        k = (reference.omega / c) + first.detuning / reference.effective_index
+        k = (reference.omega / c) + first.detuning / reference.group_index
         return math.tau / k, first.power_loss, second.power_loss - first.power_loss
 
     def study(name, values, cases):

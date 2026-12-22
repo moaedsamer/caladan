@@ -74,7 +74,7 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 
 | Reference | Compared | Result |
 |---|---|---|
-| [Liang 2011](benchmarks/liang_2011) | Band-edge frequency and radiation loss | All 18 fill-factor points agree within reading error. The cutoff sweep has a small unexplained frequency offset. |
+| [Liang 2011](benchmarks/liang_2011) | Band-edge frequency and radiation loss | All 18 fill-factor points agree within reading error. Frequencies are about 0.0001 high, probably because the paper fixes the wavelength of its effective index. |
 | [Liang 2012](benchmarks/liang_2012) | Finite-cavity thresholds and beams | Modes A and B agree within 0.01 on the paper's grid. Modes C and D do not. |
 | [Wenzel 2025](benchmarks/wenzel_2025) | Coupling matrices, threshold gain and current | Every matrix entry of two devices agrees within 2% of the largest one. Threshold gain agrees within 2% and current within 3%. |
 | [Zhang 2026](benchmarks/size_scaling) | Loss against cavity size | Edge and surface losses follow the paper's L⁻³ and L⁻² laws, with the prefactors that the band curvature predicts. |

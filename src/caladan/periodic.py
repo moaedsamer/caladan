@@ -69,7 +69,7 @@ def solve_periodic(
     Matrix rows, columns and mode amplitudes are ordered Rx, Sx, Ry, Sy.
     """
     _positive(reference.omega, "Bragg angular frequency")
-    _positive(reference.effective_index, "effective index")
+    _positive(reference.group_index, "group index")
     if isinstance(coefficients, Coupling):
         coefficients = coefficients.total
     matrix = np.asarray(coefficients, dtype=complex)
@@ -87,7 +87,7 @@ def solve_periodic(
         residual = (
             np.linalg.norm(matrix @ v - value * v) / denominator if denominator else 0.0
         )
-        omega = reference.omega + c * value.real / reference.effective_index
+        omega = reference.omega + c * value.real / reference.group_index
         modes.append(PeriodicMode(label, v, omega, value.real, -value.imag, residual))
     return tuple(modes)
 

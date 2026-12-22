@@ -23,7 +23,7 @@ class PeriodicTests(unittest.TestCase):
             self.assertAlmostEqual(mode.power_loss, -2 * value.imag)
             self.assertAlmostEqual(
                 mode.omega,
-                self.ref.omega + c * value.real / self.ref.effective_index,
+                self.ref.omega + c * value.real / self.ref.group_index,
                 delta=1,
             )
             v = mode.amplitudes

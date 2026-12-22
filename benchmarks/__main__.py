@@ -17,8 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from benchmarks.fan_2002 import run as fan
+from benchmarks.liang_2011 import offset, tracking
 from benchmarks.liang_2011 import run as liang_2011
-from benchmarks.liang_2011 import tracking
 from benchmarks.liang_2012 import beam, refinement, thresholds
 from benchmarks.liu_2012 import run as liu
 from benchmarks.rcwa import surface
@@ -177,6 +177,12 @@ def records() -> list[Record]:
             lambda: printed(tracking.main),
             ("shape", "fraction", "mode", "label"),
             {"detuning_cm_inv": (2e-3, 0), "loss_cm_inv": (2e-3, 0)},
+        ),
+        Record(
+            "liang_2011/offset.csv",
+            lambda: printed(offset.main),
+            ("figure", "fraction_from", "fraction_to", "readings"),
+            {"offset": (2e-6, 0), "fixed_offset": (2e-6, 0)},
         ),
         Record(
             "liang_2012/refinement.csv",

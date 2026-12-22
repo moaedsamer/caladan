@@ -109,7 +109,9 @@ class BraggReference:
     fundamental first, each at its own Bragg frequency. order is the position of
     this mode in that list. absorption_loss is the power attenuation in inverse
     metres from the imaginary permittivity of every medium, weighted by overlaps.
-    It is negative for net gain. First order in the absorption.
+    It is negative for net gain. First order in the absorption. group_index converts
+    a small change of beta into one of frequency, for indices that do not vary with
+    wavelength.
     """
 
     omega: float
@@ -122,6 +124,7 @@ class BraggReference:
     guided: tuple[float, ...]
     order: int
     absorption_loss: float
+    group_index: float
 
 
 def solve_bragg(structure: Structure, *, mode: int | None = None) -> BraggReference:
@@ -168,6 +171,8 @@ def _solve_bragg(structure, mode, stacklevel):
     k = matches[order].k
     fixed = _Guide.build(structure, lambda s: k).matches()
     field, overlaps = _normalize(fixed[order])
+    averages = structure._averages()
+    permittivity = sum(f * v for f, v in zip(overlaps, averages, strict=True))
     return BraggReference(
         c * k,
         field.beta / k,
@@ -177,14 +182,9 @@ def _solve_bragg(structure, mode, stacklevel):
         *shares(overlaps),
         guided,
         order,
-        k**2 / field.beta * _imaginary(structure, overlaps),
+        k**2 / field.beta * permittivity.imag,
+        k / field.beta * permittivity.real,
     )
-
-
-def _imaginary(structure, overlaps) -> float:
-    """Average the imaginary relative permittivity over the mode."""
-    averages = structure._averages()
-    return sum(f * v.imag for f, v in zip(overlaps, averages, strict=True))
 
 
 def _laser_mode(candidates, guided, stacklevel):
