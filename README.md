@@ -58,6 +58,21 @@ Check a structure by eye with [`examples/draw_structure.py`](examples/draw_struc
 
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
 
+### Choose a cavity
+
+[`examples/design.py`](examples/design.py) sweeps the area fraction of triangular inclusions (index 3.0) and the side of a square cavity. It chooses the largest power loss margin to the next mode with threshold power loss ≤ 50 cm⁻¹ and both beam widths at half maximum ≤ 0.65°. These limits are examples.
+
+```sh
+python examples/design.py
+python examples/design.py --full --plot design.png
+```
+
+The short run compares four designs. The full run compares 16 and checks quadrature, Fourier cutoff and grid convergence at the selected point. It took about 48 seconds on Linux with Python 3.14 and `OPENBLAS_NUM_THREADS=1`. Omit `--plot design.png` to run without matplotlib.
+
+The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits. The indices are fixed and the model omits heating and fabrication errors. [Weak surface loss](benchmarks/rcwa/README.md#validity-range) can change the mode ranking, so verify the shortlist with a full-wave solver.
+
+![Wavelength, power loss, mode margin and beam width versus cavity size for four filling fractions](docs/images/design.png)
+
 ## Conventions
 
 - Lengths are in metres. Layers run bottom to top.

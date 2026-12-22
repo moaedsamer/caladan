@@ -62,6 +62,8 @@ class ExampleTests(unittest.TestCase):
                         self.skipTest("Matplotlib is not installed")
                     self.assertEqual(result.returncode, 0, result.stderr)
                     outputs[script.name] = result.stdout
+        self.assertIn("power loss (/cm)", outputs["design.py"])
+        self.assertIn("Selected 20% fill, 150 um side", outputs["design.py"])
         self.assertIn("bragg.py", outputs)
         self.assertIn("far_field.py", outputs)
         self.assertIn("circular_hole.py", outputs)
