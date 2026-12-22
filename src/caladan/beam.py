@@ -16,7 +16,8 @@ class FarField:
     The angles are those of the ray in the xz and yz planes, so its direction is
     along (tan theta_x, tan theta_y, 1). The components use [theta_y, theta_x]
     indexing. They share one real scale that makes the largest total intensity on
-    the sampled grid equal to one.
+    the sampled grid equal to one. resolution is the diffraction limit
+    wavelength / length of the cavity.
     """
 
     theta_x: np.ndarray
@@ -24,6 +25,7 @@ class FarField:
     x: np.ndarray
     y: np.ndarray
     z: np.ndarray
+    resolution: float
 
     @property
     def intensity(self) -> np.ndarray:
@@ -36,8 +38,19 @@ class FarField:
         Each width spans the outermost crossings of half the largest sampled
         intensity, so it gives the outer diameter of a ring. Crossings are
         linearly interpolated. Both angle grids must be increasing, contain
-        zero and extend past the crossings.
+        zero, extend past the crossings and have steps of at most a quarter of
+        resolution.
         """
+        for angles in (self.theta_x, self.theta_y):
+            # Why: At a quarter, the widths of the Liang 2012 beams are within 2% of
+            # Why: a dense grid. At a half the error reaches 14%, and at one 59%.
+            if np.max(np.diff(np.sin(angles)), initial=0) > 0.2501 * self.resolution:
+                # Why: The margin of 1% keeps the rounded step below the limit.
+                raise ValueError(
+                    "angle steps are too coarse for this cavity; use at most "
+                    f"{math.degrees(self.resolution / 4.04):.3g} degrees or omit the "
+                    "angles in solve_far_field"
+                )
         total = self.intensity
         widths = []
         for angles, other, rows in (
@@ -80,7 +93,20 @@ def _transform(q, step, n):
     )
 
 
-def solve_far_field(mode: FiniteMode, theta_x, theta_y) -> FarField:
+def _grid(near, resolution):
+    """Return symmetric angles that cover and resolve the beam of a near field."""
+    n = near.shape[-1]
+    spectrum = np.sum(abs(np.fft.fft2(near)) ** 2, axis=0)
+    rows, columns = np.nonzero(spectrum >= spectrum.max() / 2)
+    orders = abs(np.fft.fftfreq(n, 1 / n))
+    # Why: Eight diffraction limits past the main lobes hold the first side lobes.
+    reach = max(orders[rows].max(), orders[columns].max()) + 8
+    limit = math.asin(min(reach * resolution, 0.95))
+    steps = math.ceil(8 * limit / resolution)
+    return np.linspace(-limit, limit, 2 * steps + 1)
+
+
+def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
     """Transform the emitted field of a mode over its square aperture.
 
     The emitted wave amplitudes come from the coupling stored on the mode.
@@ -88,15 +114,20 @@ def solve_far_field(mode: FiniteMode, theta_x, theta_y) -> FarField:
     The angles are measured from the surface normal in the xz and yz planes, and
     the formula holds up to grazing angles. The emitted field is constant over
     each cell of the finite solution. Reflection at the surface is ignored.
+
+    Omitted angles are chosen from the cavity size and wavelength, with steps of
+    an eighth of the diffraction limit.
     """
     coefficients, length = mode.coupling, mode.length
     _positive(length, "mode length")
-    theta_x = _angles(theta_x, "theta_x")
-    theta_y = _angles(theta_y, "theta_y")
     if coefficients.waves is None or coefficients.wavenumber is None:
         raise ValueError("mode.coupling lacks emitted waves; use solve_coupling")
     n = mode.fields.shape[-1]
     near = np.tensordot(coefficients.waves, mode.fields, axes=1)
+    resolution = math.tau / (coefficients.wavenumber * length)
+    automatic = _grid(near, resolution)
+    theta_x = automatic if theta_x is None else _angles(theta_x, "theta_x")
+    theta_y = automatic if theta_y is None else _angles(theta_y, "theta_y")
     tx, ty = np.tan(theta_x), np.tan(theta_y)
     fields = np.empty((3, len(ty), len(tx)), complex)
     for i, slope in enumerate(ty):
@@ -111,4 +142,4 @@ def solve_far_field(mode: FiniteMode, theta_x, theta_y) -> FarField:
     peak = math.sqrt(np.max(np.sum(abs(fields) ** 2, axis=0)))
     if not math.isfinite(peak) or peak == 0:
         raise ValueError("mode emits no finite field at the sampled angles")
-    return FarField(theta_x, theta_y, *(fields / peak))
+    return FarField(theta_x, theta_y, *(fields / peak), resolution)

@@ -47,3 +47,4 @@
 - `solve_bragg` and `solve_coupling` follow the mode that overlaps the active layers, so a thick contact layer no longer replaces the laser mode. Pass `mode` to choose another. They raise an error when the laser mode misses the patterned layer.
 - `solve_finite` is two to three times faster when many modes lie at almost the same distance from the target. Other requests take as long as before.
 - `solve_far_field` uses the exact transverse wavevector k·sin θ instead of k·tan θ and stays valid up to grazing angles. `FarField` has a new `z` component, which its intensity includes. The Liang 2012 beam widths change by about 0.01%.
+- `FarField.divergence` raises an error when the angle steps are too coarse for the cavity, instead of returning a width that can be 2.5 times too large. `solve_far_field(mode)` chooses the angles from the cavity size and wavelength.

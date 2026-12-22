@@ -194,6 +194,26 @@ class TransformTests(unittest.TestCase):
         beam = cal.solve_far_field(mode, [0], [0, math.pi / 6])
         self.assertLess(beam.intensity[1, 0], 1e-30)
 
+    def test_automatic_grid_follows_a_tilted_beam(self):
+        k = 6e6
+        length = 60e-6
+        n = 28
+        cells = (np.arange(n) + 0.5) / n
+        fields = np.zeros((4, n, n), complex)
+        fields[0] = np.exp(2j * math.pi * 11 * cells)
+        waves = [[0] * 4, [1, 0, 0, 0]]
+        beam = cal.solve_far_field(uniform_mode(synthetic(waves, k), fields, length))
+        column = np.argmax(np.max(beam.intensity, axis=0))
+        self.assertAlmostEqual(
+            math.sin(beam.theta_x[column]) / beam.resolution, 11, delta=0.1
+        )
+        # Why: A cavity of one wavelength reaches grazing angles.
+        fields = np.ones((4, 4, 4))
+        small = cal.solve_far_field(
+            uniform_mode(synthetic(waves, k), fields, math.tau / k)
+        )
+        self.assertLess(small.theta_x[-1], math.pi / 2)
+
     def test_invalid_inputs(self):
         ones = np.ones((4, 2, 2))
         terms = synthetic(np.ones((2, 4)))
@@ -285,6 +305,54 @@ class LiangBeamTests(unittest.TestCase):
             self.assertTrue(np.all(second < first), by_grid)
             # Why: Interpolated crossings need not converge monotonically.
             np.testing.assert_allclose(by_angle[:2], by_angle[[2, 2]], rtol=1e-3)
+
+    def test_automatic_grid(self):
+        for shape in ("CC", "ET"):
+            terms = self.modes[shape, 28].coupling
+            bands = cal.solve_periodic(terms, cal.solve_bragg(structure(shape)))
+            for length in (70e-6, 300e-6, 1e-3):
+                limit = math.tau / terms.wavenumber / length
+                dense = np.linspace(-4 * limit, 4 * limit, 8 * 32 + 1)
+                for band in bands[:2]:
+                    target = length * (band.detuning - 1j * band.amplitude_loss)
+                    (mode,) = cal.solve_finite(
+                        terms, length, sections=28, target=target
+                    )
+                    with self.subTest(shape=shape, length=length):
+                        actual = cal.solve_far_field(mode).divergence()
+                        expected = cal.solve_far_field(mode, dense, dense).divergence()
+                        np.testing.assert_allclose(actual, expected, rtol=0.01)
+
+    def test_recommended_step_is_accepted(self):
+        waves = [[0] * 4, [1, 0, 0, 0]]
+        for length in np.linspace(60e-6, 1.1e-3, 60):
+            mode = uniform_mode(synthetic(waves), np.ones((4, 2, 2)), length)
+            beam = cal.solve_far_field(mode, [-0.1, 0, 0.1], [-0.1, 0, 0.1])
+            with self.assertRaisesRegex(ValueError, "too coarse") as caught:
+                beam.divergence()
+            step = float(str(caught.exception).split("at most ")[1].split()[0])
+            theta = np.radians(np.arange(-16, 17) * step)
+            cal.solve_far_field(mode, theta, theta).divergence()
+
+    def test_coarse_angles_are_rejected(self):
+        # Reference: Issue 76. Mode B at 1 mm read 0.300 degrees with 41 samples and
+        # Reference: 0.155 with 81, against 0.119 on a dense grid.
+        terms = self.modes["CC", 28].coupling
+        band = cal.solve_periodic(terms, cal.solve_bragg(structure("CC")))[1]
+        length = 1e-3
+        target = length * (band.detuning - 1j * band.amplitude_loss)
+        (mode,) = cal.solve_finite(terms, length, sections=28, target=target)
+        for samples in (41, 81, 161):
+            theta = np.radians(np.linspace(-2, 2, samples))
+            with self.assertRaisesRegex(ValueError, "too coarse.*0.0141 degrees"):
+                cal.solve_far_field(mode, theta, theta).divergence()
+        theta = np.radians(np.linspace(-2, 2, 641))
+        for beam in (
+            cal.solve_far_field(mode),
+            cal.solve_far_field(mode, theta, theta),
+        ):
+            for width in np.degrees(beam.divergence()):
+                self.assertAlmostEqual(width, 0.119, delta=1e-3)
 
     def test_mode_carries_the_coupling_that_produced_it(self):
         circular, triangular = (self.modes[shape, 28] for shape in ("CC", "ET"))
