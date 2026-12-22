@@ -41,6 +41,19 @@ def _integer(value: int, name: str, low: int, high: float = math.inf) -> int:
     return result
 
 
+def _group_equal(values, limits) -> list[list[int]]:
+    """Group the indices of values that lie within their limit of a group's first."""
+    groups: list[list[int]] = []
+    for i, (value, limit) in enumerate(zip(values, limits, strict=True)):
+        for group in groups:
+            if abs(value - values[group[0]]) <= limit:
+                group.append(i)
+                break
+        else:
+            groups.append([i])
+    return groups
+
+
 def _vector(vector: Vector) -> Vector:
     x, y = vector
     if not (math.isfinite(x) and math.isfinite(y)):
@@ -552,6 +565,14 @@ class Structure:
     def layers(self) -> list[Layer]:
         """Return a copy of the layer list ordered from bottom to top."""
         return list(self._layers)
+
+    def _averages(self) -> list[complex]:
+        """Cell-average relative permittivity of every medium, claddings included."""
+        return [
+            self.epsilon_at(-math.inf),
+            *(self.epsilon_fourier(i, 0, 0) for i in range(len(self._layers))),
+            self.epsilon_at(math.inf),
+        ]
 
     def epsilon_at(self, z: float) -> complex:
         """Cell-average relative permittivity at z in metres from the stack bottom.

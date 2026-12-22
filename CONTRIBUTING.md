@@ -34,7 +34,6 @@ ruff format --check .
 ruff check .
 python tools/lint.py
 python -m unittest discover -s tests -v
-python examples/circular_hole.py
 ```
 
 Use `ruff format .` to apply formatting and inspect the diff. Add a single entry under **Unreleased** in the [changelog](CHANGELOG.md) for each user-visible change. Describe the impact and, for breaking changes, how users should update their code. Internal cleanup and CI-only changes can skip an entry.

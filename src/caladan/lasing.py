@@ -23,7 +23,7 @@ from .finite import (
     _upstream,
     solve_finite,
 )
-from .geometry import Structure, _integer
+from .geometry import Structure, _group_equal, _integer
 from .mode import BraggReference
 
 # Why: The full spectrum on this grid takes under a second and resolves four periods.
@@ -152,6 +152,30 @@ def _is_new(mode: FiniteMode, found: list[FiniteMode]) -> bool:
     return outside > 0.1 * np.linalg.norm(v)
 
 
+def _grid_errors(modes, spectrum: list[FiniteMode], sections: int) -> tuple[float, ...]:
+    """Estimate the error of each power loss from its change since the coarse grid."""
+    # Why: The two grids split a degenerate pair differently, so match it as a whole.
+    values = [m.value for m in spectrum]
+    groups = _group_equal(values, [1e-7 * (1 + abs(value)) for value in values])
+    bases = [
+        np.linalg.qr(np.column_stack([spectrum[i].fields.ravel() for i in group]))[0]
+        for group in groups
+    ]
+    errors = []
+    for mode in modes:
+        sample = _sample(mode)
+        overlaps = [np.linalg.norm(basis.conj().T @ sample) for basis in bases]
+        if max(overlaps) < 0.6:
+            raise RuntimeError(
+                f"the mode at {mode.value:.4f} has no counterpart on the coarse grid"
+            )
+        start = spectrum[groups[int(np.argmax(overlaps))][0]]
+        # Why: The grid is second-order accurate, so its error falls as 1/sections^2.
+        change = abs(mode.power_loss - start.power_loss)
+        errors.append(change / ((sections / COARSE) ** 2 - 1))
+    return tuple(errors)
+
+
 def solve_lasing(
     coupling: Coupling,
     length: float | tuple[float, float],
@@ -213,29 +237,4 @@ def solve_lasing(
     if len(found) < count:
         raise RuntimeError(f"found fewer than {count} resolved modes")
     modes = tuple(sorted(found, key=lambda m: m.power_loss)[:count])
-    # Why: The two grids split a degenerate pair differently, so match it as a whole.
-    groups: list[list[FiniteMode]] = []
-    for start in spectrum:
-        for group in groups:
-            if abs(start.value - group[0].value) < 1e-7 * (1 + abs(start.value)):
-                group.append(start)
-                break
-        else:
-            groups.append([start])
-    bases = [
-        np.linalg.qr(np.column_stack([m.fields.ravel() for m in group]))[0]
-        for group in groups
-    ]
-    errors = []
-    for mode in modes:
-        sample = _sample(mode)
-        overlaps = [np.linalg.norm(basis.conj().T @ sample) for basis in bases]
-        start = groups[int(np.argmax(overlaps))][0]
-        if max(overlaps) < 0.6:
-            raise RuntimeError(
-                f"the mode at {mode.value:.4f} has no counterpart on the coarse grid"
-            )
-        # Why: The grid is second-order accurate, so its error falls as 1/sections^2.
-        change = abs(mode.power_loss - start.power_loss)
-        errors.append(change / ((min(finest) / COARSE) ** 2 - 1))
-    return LasingModes(modes, tuple(errors))
+    return LasingModes(modes, _grid_errors(modes, spectrum, min(finest)))

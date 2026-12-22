@@ -9,7 +9,7 @@ from scipy.linalg.blas import zgemv
 from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs, splu
 
 from .coupling import Coupling
-from .geometry import _integer, _positive
+from .geometry import _group_equal, _integer, _positive
 
 RESIDUAL_LIMIT = 1e-9
 
@@ -319,23 +319,16 @@ def _nearest(operator, average, target, offset, count):
 
 def _fix_basis(solutions, operator, average, nx, ny):
     """Orthonormalize degenerate modes and fix every phase, as in solve_finite."""
-    groups = []
-    for solution in solutions:
-        value = solution[0]
-        for group in groups:
-            if abs(value - group[0][0]) < 1e-9 * (1 + abs(value)):
-                group.append(solution)
-                break
-        else:
-            groups.append([solution])
+    values = [value for value, _, _ in solutions]
+    groups = _group_equal(values, [1e-9 * (1 + abs(value)) for value in values])
     x, y = ((np.arange(n) + 0.5) / n for n in (nx, ny))
     envelope = np.exp(y[:, None] / 2 + x)
     reference = np.multiply.outer([1, 2, 4, 8], envelope).ravel()
     along_x = np.repeat([1.0, 1.0, 0.0, 0.0], nx * ny)
     fixed = []
     for group in groups:
-        vectors = np.column_stack([v for _, v, _ in group])
-        value = np.mean([value for value, _, _ in group])
+        vectors = np.column_stack([solutions[i][1] for i in group])
+        value = np.mean([values[i] for i in group])
         if len(group) > 1:
             basis = np.linalg.qr(vectors)[0]
             share = basis.conj().T @ (along_x[:, None] * basis)

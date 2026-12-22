@@ -183,12 +183,8 @@ def _solve_bragg(structure, mode, stacklevel):
 
 def _imaginary(structure, overlaps) -> float:
     """Average the imaginary relative permittivity over the mode."""
-    values = [
-        structure.epsilon_at(-math.inf),
-        *(structure.epsilon_fourier(i, 0, 0) for i in range(len(structure.layers))),
-        structure.epsilon_at(math.inf),
-    ]
-    return sum(f * v.imag for f, v in zip(overlaps, values, strict=True))
+    averages = structure._averages()
+    return sum(f * v.imag for f, v in zip(overlaps, averages, strict=True))
 
 
 def _laser_mode(candidates, guided, stacklevel):
@@ -232,11 +228,7 @@ class _Guide:
     @classmethod
     def build(cls, structure: Structure, wavenumber: Callable[[float], float]):
         layers = structure.layers
-        values = [
-            structure.epsilon_at(-math.inf),
-            *(structure.epsilon_fourier(i, 0, 0) for i in range(len(layers))),
-            structure.epsilon_at(math.inf),
-        ]
+        values = structure._averages()
         if not all(cmath.isfinite(v) and v.real > 0 for v in values):
             raise ValueError("TE modes require positive real relative permittivity")
         # Why: A few metal holes leave the average positive, but they repel the light.

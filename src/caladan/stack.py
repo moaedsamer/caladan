@@ -56,15 +56,7 @@ class _Stack:
     ) -> _Stack:
         """transverse is the wavenumber along the layers of a TE wave (rad/m)."""
         _positive(wavelength, "wavelength")
-        layers = structure.layers
-        epsilon = np.array(
-            [
-                structure.epsilon_at(-math.inf),
-                *(structure.epsilon_fourier(i, 0, 0) for i in range(len(layers))),
-                structure.epsilon_at(math.inf),
-            ],
-            dtype=complex,
-        )
+        epsilon = np.array(structure._averages(), dtype=complex)
         if np.any(epsilon == 0):
             raise ValueError("relative permittivity cannot be zero")
         if np.any(epsilon[[0, -1]].imag != 0) or np.any(epsilon[[0, -1]].real < 0):
@@ -73,7 +65,7 @@ class _Stack:
         q = np.sqrt(square)
         # Why: The passive root decays along its direction of travel.
         q = np.where(q.imag < 0, np.where(square.real < 0, -q, q), q)
-        widths = np.array([0, *(layer.thickness for layer in layers), 0])
+        widths = np.array([0, *(layer.thickness for layer in structure.layers), 0])
         edges = np.concatenate([[0], np.cumsum(widths[1:-1])])
         up = _reflections(q, widths)
         down = _reflections(q[::-1], widths[::-1])[::-1]

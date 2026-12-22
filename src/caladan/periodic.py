@@ -8,7 +8,7 @@ from scipy.constants import c
 from scipy.optimize import linear_sum_assignment
 
 from .coupling import Coupling
-from .geometry import _positive
+from .geometry import _group_equal, _positive
 from .mode import BraggReference
 
 # Why: Rx and Sx carry Ey along +x and -x, and Ry and Sy carry Ex along +y and -y.
@@ -95,18 +95,10 @@ def solve_periodic(
 def _subspaces(modes: Sequence[PeriodicMode]) -> list[tuple[list[int], np.ndarray]]:
     """Group modes of equal value, each with an orthonormal basis."""
     values = np.array([m.detuning - 1j * m.amplitude_loss for m in modes])
-    limit = 1e-7 * np.max(abs(values))
-    groups: list[list[int]] = []
-    for i, value in enumerate(values):
-        for group in groups:
-            if abs(value - values[group[0]]) <= limit:
-                group.append(i)
-                break
-        else:
-            groups.append([i])
+    limits = np.full(len(values), 1e-7 * np.max(abs(values)))
     return [
         (group, np.linalg.qr(np.column_stack([modes[i].amplitudes for i in group]))[0])
-        for group in groups
+        for group in _group_equal(values, limits)
     ]
 
 
