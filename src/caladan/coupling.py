@@ -19,11 +19,16 @@ from .stack import _Stack
 class Coupling:
     """Complex matrices in inverse metres ordered Rx, Sx, Ry, Sy.
 
-    waves maps those amplitudes to the emitted Ex, Ey at the upper face of the
-    patterned film. wavenumber is the emitted vacuum wavenumber and beta the
-    Bragg wavenumber 2π/a, both in rad/m. tail estimates the higher orders beyond
-    those in orders. absorption is the amplitude attenuation of all four waves from
-    the average imaginary permittivity.
+    waves maps those amplitudes to the emitted Ex, Ey just above the whole stack.
+    wavenumber is the emitted vacuum wavenumber and beta the Bragg wavenumber
+    2π/a, both in rad/m. tail estimates the higher orders beyond those in orders.
+    absorption is the amplitude attenuation of all four waves from the average
+    imaginary permittivity.
+
+    upward and downward are Hermitian matrices for the emitted power: waves v lose
+    v†·upward·v / v†v through the top, in inverse metres. Light that radiation
+    takes from the waves but the layers absorb is in neither. Without these
+    matrices, half of the radiation leaves on each side.
     """
 
     direct: np.ndarray
@@ -34,6 +39,8 @@ class Coupling:
     beta: float | None = None
     tail: np.ndarray | None = None
     absorption: float = 0.0
+    upward: np.ndarray | None = None
+    downward: np.ndarray | None = None
 
     @property
     def higher(self) -> np.ndarray:
@@ -48,17 +55,17 @@ class Coupling:
         return self.direct + self.radiation + self.higher + lossy
 
 
-def _check_reflections(structure, film, wavelength):
-    """Warn if radiation from the film would come back from the rest of the stack."""
-    # Why: Weak absorption outside the layers does not change what they reflect.
+def _transparent(structure):
+    """Drop weak absorption in the outer media, so that light can leave the stack."""
     lower, upper = (
         Material(medium.name, math.sqrt(medium.epsilon.real))
         for medium in (structure.lower, structure.upper)
     )
-    transparent = Structure(
-        structure.lattice, structure.layers, lower=lower, upper=upper
-    )
-    stack = _Stack.build(transparent, wavelength)
+    return Structure(structure.lattice, structure.layers, lower=lower, upper=upper)
+
+
+def _check_reflections(stack, film):
+    """Warn if radiation from the film would come back from the rest of the stack."""
     sides = [
         f"{power:.0%} from {name}"
         for name, power in (
@@ -73,7 +80,7 @@ def _check_reflections(structure, film, wavelength):
     if sides:
         warnings.warn(
             "the stack reflects light radiated by the patterned layer: "
-            f"{' and '.join(sides)}. solve_coupling ignores this, so radiation "
+            f"{' and '.join(sides)}. reflections=False ignores this, so radiation "
             "losses are unreliable",
             stacklevel=3,
         )
@@ -85,6 +92,7 @@ def solve_coupling(
     order: int = 16,
     cutoff: int | None = None,
     mode: int | None = None,
+    reflections: bool = True,
 ) -> Coupling:
     """Compute Bragg coupling for a square guide with one patterned film.
 
@@ -95,10 +103,11 @@ def solve_coupling(
     Holes that fill less than about 0.2% of the cell need a larger cutoff. An
     explicit cutoff gives the plain sum, as in Liang's papers with a cutoff of 10.
 
-    Radiation is computed as if the patterned film continued without end above
-    and below, so light reflected back by a surface, mirror or electrode is
-    ignored. Warn if the rest of the stack reflects more than 2% of the power on
-    either side. solve_stack gives the reflectance of a whole stack.
+    Radiation includes the light that surfaces, mirrors and other layers reflect
+    back into the patterned film. reflections=False computes it as if the film
+    continued without end above and below, as in Liang's papers, and warns if the
+    rest of the stack reflects more than 2% of the power on either side. waves
+    then holds the field at the upper face of the film.
 
     mode selects a guided mode as in solve_bragg. Pass the same value to both.
     """
@@ -116,7 +125,10 @@ def solve_coupling(
 
     ref = _solve_bragg(structure, mode, stacklevel=3)
     k = ref.omega / c
-    _check_reflections(structure, i, math.tau / k)
+    exterior = _transparent(structure)
+    vertical = _Stack.build(exterior, math.tau / k)
+    if not reflections:
+        _check_reflections(vertical, i)
     beta = math.tau / math.hypot(*structure.lattice.a1)
     scale = -(k**2) / (2 * beta)
     direct = np.zeros((4, 4), complex)
@@ -137,29 +149,57 @@ def solve_coupling(
     outer = profile(bottom + width * t)
     weighted = width**2 * (weights * t * outer)[:, None] * weights * samples
 
-    def green(decay):
-        return np.sum(weighted * np.exp(-decay * distances)) / decay
+    def green(decay, stack):
+        """Overlap of the outgoing Green function with the mode profile.
 
-    green_overlap = green(-1j * q)
+        Return it with the amplitudes that leave through the upper and lower face.
+        """
+        if reflections:
+            decay = -1j * stack.q[i + 1]
+        rise = np.sum(weights * width * outer * np.exp(-decay * width * t))
+        fall = np.sum(weights * width * outer * np.exp(-decay * width * (1 - t)))
+        phase = np.exp(-decay * width)
+        up, down = (stack.up[i + 1], stack.down[i + 1]) if reflections else (0, 0)
+        # Why: Light that leaves one face returns and adds up over all round trips.
+        trips = 1 / (1 - up * down * phase**2) / (2 * decay)
+        reflected = up * fall**2 + down * rise**2 + 2 * up * down * phase * rise * fall
+        overlap = np.sum(weighted * np.exp(-decay * distances)) / decay
+        return (
+            overlap + trips * reflected,
+            trips * (fall + down * phase * rise),
+            trips * (rise + up * phase * fall),
+        )
+
+    green_overlap, above, below = green(-1j * q, vertical)
     radiation = np.zeros_like(direct)
     for start, (m, n) in enumerate(((1, 0), (0, 1))):
         out = [coefficient(m, n), coefficient(-m, -n)]
         pair = slice(2 * start, 2 * start + 2)
         radiation[pair, pair] = scale * k**2 * green_overlap * np.outer(out, out[::-1])
 
+    outer_q = q, q
+    if reflections:
+        above = vertical.travel(i + 1, above)[-1][0]
+        below = vertical.flipped().travel(len(layers) - i, below)[-1][0]
+        outer_q = vertical.q[[-1, 0]].real
     # Reference: Liang 2012 thesis Eqs. 3.20a-3.20b, outgoing Green function.
-    upward = np.sum(weights * width * outer * np.exp(1j * q * width * (1 - t)))
-    emission = k**2 * 0.5j / q * upward
-    waves = np.zeros((2, 4), complex)
+    sources = np.zeros((2, 4), complex)
     for row, pair, (m, n) in ((0, slice(2, 4), (0, 1)), (1, slice(0, 2), (1, 0))):
-        waves[row, pair] = emission * np.array([coefficient(-m, -n), coefficient(m, n)])
+        sources[row, pair] = k**2 * np.array([coefficient(-m, -n), coefficient(m, n)])
+    waves = above * sources
+    # Why: The Poynting flux q|E|^2 over the guided flux beta gives inverse metres.
+    upward, downward = (
+        abs(amplitude) ** 2 * outward / beta * sources.conj().T @ sources
+        for amplitude, outward in zip((above, below), outer_q, strict=True)
+    )
 
     @cache
     def transverse(radius2):
         decay2 = radius2 * beta**2 - q**2
         if decay2 <= 0:
             raise ValueError("higher orders must be evanescent in the patterned film")
-        return k**2 * green(math.sqrt(decay2))
+        stack = _Stack.build(exterior, math.tau / k, math.sqrt(radius2) * beta)
+        return k**2 * green(math.sqrt(decay2), stack)[0]
 
     longitudinal = -ref.patterned_overlap / coefficient(0, 0).real
     film = layers[i]
@@ -192,5 +232,14 @@ def solve_coupling(
             np.zeros_like(direct),
         )
     return Coupling(
-        direct, radiation, orders, waves, k, beta, tail, ref.absorption_loss / 2
+        direct,
+        radiation,
+        orders,
+        waves,
+        k,
+        beta,
+        tail,
+        ref.absorption_loss / 2,
+        upward,
+        downward,
     )

@@ -17,7 +17,7 @@ LENGTH = 70e-6
 
 def mode_a(shape, sections):
     guide = structure(shape)
-    terms = cal.solve_coupling(guide, cutoff=10)
+    terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
     bands = cal.solve_periodic(terms, cal.solve_bragg(guide))
     for n in sections:
         target = LENGTH * (bands[0].detuning - 1j * bands[0].amplitude_loss)

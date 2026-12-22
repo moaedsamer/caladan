@@ -52,13 +52,23 @@ class FiniteMode:
         return float(power / np.vdot(self.fields, self.fields).real / cell)
 
     @property
+    def upward_loss(self) -> float:
+        """Power that leaves through the top of the stack, in inverse metres."""
+        return self._emitted(self.coupling.upward)
+
+    @property
+    def downward_loss(self) -> float:
+        """Power that leaves through the bottom of the stack, in inverse metres."""
+        return self._emitted(self.coupling.downward)
+
+    @property
     def surface_loss(self) -> float:
-        """Power radiated vertically, up and down together, in inverse metres.
+        """Sum of upward_loss and downward_loss, in inverse metres.
 
         edge_loss, surface_loss and absorption_loss are computed independently of
         the eigenvalue and sum to power_loss.
         """
-        return self._work(self.coupling.radiation)
+        return self.upward_loss + self.downward_loss
 
     @property
     def _cavity_loss(self) -> float:
@@ -67,8 +77,18 @@ class FiniteMode:
 
     @property
     def absorption_loss(self) -> float:
-        """Power absorbed in the layers, in inverse metres. Negative for net gain."""
-        return self._work(self.coupling.total - self.coupling.radiation)
+        """Power absorbed in the layers, in inverse metres. Negative for net gain.
+
+        This includes emitted light that the layers absorb on its way out.
+        """
+        return self._work(self.coupling.total) - self.surface_loss
+
+    def _emitted(self, matrix: np.ndarray | None) -> float:
+        if matrix is None:
+            return self._work(self.coupling.radiation) / 2
+        fields = self.fields.reshape(4, -1)
+        power = np.vdot(fields, matrix @ fields).real
+        return float(power / np.vdot(fields, fields).real)
 
     def _work(self, matrix: np.ndarray) -> float:
         fields = self.fields.reshape(4, -1)

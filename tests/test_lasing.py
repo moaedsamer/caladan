@@ -15,7 +15,8 @@ class LasingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.terms = {
-            s: cal.solve_coupling(structure(s), cutoff=10) for s in ("CC", "ET")
+            s: cal.solve_coupling(structure(s), cutoff=10, reflections=False)
+            for s in ("CC", "ET")
         }
 
     def test_order_matches_the_dense_spectrum(self):

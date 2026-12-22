@@ -57,7 +57,9 @@ def solve_threshold_gain(
     The power loss of the mode includes absorption. The confinement is the overlap
     of every active layer over its full thickness, times its index over the
     effective index. If a layer stands for quantum wells with their barriers, the
-    material gain is the average over that layer. First order in the gain.
+    material gain is the average over that layer. First order in the gain. It leaves
+    out that the active layers also amplify the light on its way out, which is below
+    0.1% of the loss in the Liang 2012 devices.
 
     Gain or absorption that the layers already have counts as part of the loss, so
     the result is what must be added to it. Raise ValueError if the mode already

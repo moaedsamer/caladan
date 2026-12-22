@@ -20,7 +20,7 @@ def triangle():
 class HigherTests(unittest.TestCase):
     def test_diagonal_order(self):
         guide = triangle()
-        result = cal.solve_coupling(guide, cutoff=1)
+        result = cal.solve_coupling(guide, cutoff=1, reflections=False)
         self.assertEqual(set(result.orders), {(1, 1), (1, -1), (-1, 1), (-1, -1)})
         ref = cal.solve_bragg(guide)
         k = ref.omega / c

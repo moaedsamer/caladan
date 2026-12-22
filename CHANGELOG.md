@@ -34,6 +34,8 @@
 - `benchmarks/size_scaling` checks how edge and surface losses fall with cavity size against Zhang et al. (2026).
 - A layer accepts a sequence of holes in each unit cell, such as a double lattice. `examples/double_lattice.py` shows how their separation weakens the feedback.
 - `outline()` on every hole returns its boundary, and `examples/draw_structure.py` draws the layer stack, the guided mode and the unit cell.
+- `Coupling.upward` and `Coupling.downward`, and `FiniteMode.upward_loss` and `FiniteMode.downward_loss`, separate the light that leaves through each surface.
+- `benchmarks/rcwa` compares the radiation of a PCSEL near an air surface with RCWA.
 
 ### Changed
 
@@ -41,6 +43,7 @@
 - Caladan now uses Python, NumPy and SciPy. Contributors can install the project with `python -m pip install -e .` without building a Rust extension.
 - `solve_far_field(mode, theta_x, theta_y)` takes the coupling from the mode, so a beam cannot mix two devices. Remove the first argument from existing calls. `FiniteMode` has a new `coupling` field.
 - `solve_coupling` extrapolates higher orders to an infinite cutoff by default. Radiation losses of triangular holes change most: mode B of the Liang 2012 device rises from 1.69 to 2.90 /cm. Pass `cutoff=10` to get the previous results.
+- `solve_coupling` includes the light that the other layers, surfaces and mirrors reflect. Far fields carry the power that leaves through the top. Pass `reflections=False` for the previous model, which Liang's papers use.
 
 ### Fixed
 
@@ -49,7 +52,7 @@
 - `FiniteMode` has `amplitude_loss` and `power_loss` in inverse metres. The README and `examples/far_field.py` now print the power loss, which is twice the amplitude loss they printed before.
 - Every result can be pickled, so `multiprocessing` sweeps can return it. `Coupling`, `PeriodicMode`, `FiniteMode` and `FarField` compare by identity instead of raising.
 - `solve_finite` keeps extra modes accurate when the target is an eigenvalue, and raises `RuntimeError` instead of returning a mode with a relative residual above 1e-9. Requests for several modes now find every member of a degenerate pair.
-- `solve_coupling` warns when a surface or mirror would reflect more than 2% of the radiation, which the model ignores.
+- `solve_coupling(reflections=False)` warns when a surface or mirror would reflect more than 2% of the radiation, which that model ignores.
 - Repeated `solve_finite` calls return the same fields. The phase and the basis of degenerate modes follow a documented rule.
 - `FiniteMode.resolved` tells whether the grid and the envelope equations describe a mode. Unresolved cell-to-cell modes can have the lowest threshold.
 - `solve_bragg` and `solve_coupling` follow the mode that overlaps the active layers, so a thick contact layer no longer replaces the laser mode. Pass `mode` to choose another. They raise an error when the laser mode misses the patterned layer.

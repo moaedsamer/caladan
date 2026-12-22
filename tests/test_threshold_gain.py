@@ -20,14 +20,22 @@ class ThresholdGainTests(unittest.TestCase):
     def test_that_gain_cancels_the_loss(self):
         films = structure("ET").layers
         absorber = cal.Material("doped", cmath.sqrt(films[3].material.epsilon + 5e-3j))
-        for active in ((2,), (2, 4)):
+        # Why: With reflections, the active layer also amplifies the light that is on
+        # Why: its way out, which this first-order gain leaves out.
+        for active, reflections, limit in (
+            ((2,), False, 1e-6),
+            ((2, 4), False, 1e-6),
+            ((2,), True, 1e-3),
+        ):
             layers = [
                 replace(layer, active=i in active) for i, layer in enumerate(films)
             ]
             layers[3] = replace(layers[3], material=absorber)
             guide = with_layers(layers)
             reference = cal.solve_bragg(guide)
-            result = cal.solve_lasing(cal.solve_coupling(guide), LENGTH)
+            result = cal.solve_lasing(
+                cal.solve_coupling(guide, reflections=reflections), LENGTH
+            )
             gain = cal.solve_threshold_gain(guide, reference, result.modes[0])
             self.assertEqual(gain.modal, result.modes[0].power_loss)
             self.assertGreater(result.modes[0].absorption_loss, 0)
@@ -40,10 +48,11 @@ class ThresholdGainTests(unittest.TestCase):
                     material = cal.Material("pumped", cmath.sqrt(epsilon))
                     layer = replace(layer, material=material)
                 pumped.append(layer)
-            net = cal.solve_lasing(cal.solve_coupling(with_layers(pumped)), LENGTH)
-            with self.subTest(active=active):
+            terms = cal.solve_coupling(with_layers(pumped), reflections=reflections)
+            net = cal.solve_lasing(terms, LENGTH)
+            with self.subTest(active=active, reflections=reflections):
                 self.assertLess(
-                    abs(net.modes[0].power_loss), 1e-6 * result.modes[0].power_loss
+                    abs(net.modes[0].power_loss), limit * result.modes[0].power_loss
                 )
 
     def test_uniform_medium_needs_its_modal_gain(self):

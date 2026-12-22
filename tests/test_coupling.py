@@ -87,7 +87,7 @@ class CouplingTests(unittest.TestCase):
         x = beta * 50e-9
         harmonic = -math.pi / 12 * 2 * j1(x) / x
         expected = -(k**4) * (harmonic * transform) ** 2 / (4 * beta * q)
-        actual = cal.solve_coupling(guide).radiation[0, 0].imag
+        actual = cal.solve_coupling(guide, reflections=False).radiation[0, 0].imag
         self.assertAlmostEqual(actual, expected, delta=abs(expected) * 1e-10)
 
     def test_invalid_order(self):

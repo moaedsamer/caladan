@@ -59,7 +59,7 @@ def track(terms, bands, n):
 
 def solve(shape, n):
     guide = structure(shape)
-    terms = cal.solve_coupling(guide, cutoff=10)
+    terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
     bands = cal.solve_periodic(terms, cal.solve_bragg(guide))
     rows = []
     for size, label, mode, score in track(terms, bands, n):

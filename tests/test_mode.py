@@ -303,9 +303,7 @@ class LaserModeTests(unittest.TestCase):
         self.assertEqual(reference.order, 0)
         self.assertLess(reference.active_overlap, 1e-5)
         with warnings.catch_warnings():
-            # Why: The bare GaAs surface also draws the reflection warning.
-            warnings.filterwarnings("error", message="the guide binds")
-            warnings.filterwarnings("ignore", message="the stack reflects")
+            warnings.simplefilter("error")
             contact, laser = (cal.solve_coupling(guide, mode=m) for m in (0, 1))
         self.assertLess(
             np.linalg.norm(contact.direct), 1e-3 * np.linalg.norm(laser.direct)

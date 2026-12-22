@@ -17,7 +17,7 @@ def main():
         sweep = []
         for fraction in fractions:
             guide = device(shape, fraction)
-            terms = cal.solve_coupling(guide, cutoff=10)
+            terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
             sweep.append(cal.solve_periodic(terms, cal.solve_bragg(guide)))
         for fraction, modes in zip(fractions, cal.track_modes(sweep), strict=True):
             for name, mode in zip("ABCD", modes, strict=True):

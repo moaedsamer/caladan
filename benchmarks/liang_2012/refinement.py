@@ -12,7 +12,7 @@ if __name__ == "__main__":
     writer.writerow(["shape", "sections", "delta_L", "alpha_L", "residual"])
     for shape in ("CC", "ET"):
         guide = structure(shape)
-        terms = cal.solve_coupling(guide, cutoff=10)
+        terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
         bands = cal.solve_periodic(terms, cal.solve_bragg(guide))
         for n in (14, 28, 56):
             (mode,) = cal.solve_finite(

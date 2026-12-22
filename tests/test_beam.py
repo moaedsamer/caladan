@@ -46,7 +46,7 @@ def synthetic(waves, wavenumber=6e6):
 class WaveTests(unittest.TestCase):
     def test_emitted_amplitude(self):
         device = guide()
-        terms = cal.solve_coupling(device)
+        terms = cal.solve_coupling(device, reflections=False)
         ref = cal.solve_bragg(device)
         a = 295e-9
         k = ref.omega / c
@@ -78,7 +78,7 @@ class WaveTests(unittest.TestCase):
 
     def test_radiated_power_matches_coupling_loss(self):
         device = guide()
-        terms = cal.solve_coupling(device)
+        terms = cal.solve_coupling(device, reflections=False)
         a = 295e-9
         q = terms.wavenumber * math.sqrt(device.epsilon_fourier(1, 0, 0).real)
         rng = np.random.default_rng(16)
@@ -437,7 +437,8 @@ class LiangBeamTests(unittest.TestCase):
             for reach in (8, 16, 32):
                 theta = np.arcsin(np.arange(-4 * reach, 4 * reach + 1) * limit / 4)
                 beam = cal.solve_far_field(mode, theta, theta)
-                captured.append(beam.power_fraction() / (mode.surface_fraction / 2))
+                share = mode.upward_loss / mode.power_loss
+                captured.append(beam.power_fraction() / share)
             with self.subTest(shape=shape):
                 self.assertTrue(np.all(np.diff(captured) > 0))
                 # Why: Side lobes of a hard aperture leave a tail of one over reach.

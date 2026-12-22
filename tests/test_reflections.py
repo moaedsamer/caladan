@@ -15,7 +15,7 @@ def solve(guide):
     """Return the coupling and the reflection warnings it raises."""
     with warnings.catch_warnings(record=True) as log:
         warnings.simplefilter("always")
-        terms = cal.solve_coupling(guide)
+        terms = cal.solve_coupling(guide, reflections=False)
     return terms, [str(w.message) for w in log if "reflect" in str(w.message)]
 
 
@@ -64,6 +64,6 @@ class ReflectionWarningTests(unittest.TestCase):
             self.assertEqual(solve(guide)[1], [])
 
     def test_warning_does_not_change_the_result(self):
-        # Why: The model really ignores the surface, so the loss barely moves.
+        # Why: The uniform model really ignores the surface, so the loss barely moves.
         a, b = (solve(surface(d))[0].radiation[0, 0].imag for d in (1.5e-6, 1.6e-6))
         self.assertAlmostEqual(a / b, 1, delta=1e-3)

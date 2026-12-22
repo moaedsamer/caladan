@@ -80,7 +80,7 @@ class FiniteTests(unittest.TestCase):
 
     def test_large_cavity_approaches_the_infinite_power_loss(self):
         guide = structure("ET")
-        terms = cal.solve_coupling(guide, cutoff=10)
+        terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
         band = cal.solve_periodic(terms, cal.solve_bragg(guide))[0]
         excess = []
         for length in (1e-3, 2e-3, 4e-3):
@@ -98,7 +98,7 @@ class FiniteTests(unittest.TestCase):
         length = 70e-6
         for shape, label, count in (("ET", 0, 2), ("CC", 0, 2), ("CC", 2, 4)):
             guide = structure(shape)
-            terms = cal.solve_coupling(guide, cutoff=10)
+            terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
             band = cal.solve_periodic(terms, cal.solve_bragg(guide))[label]
             start = length * (band.detuning - 1j * band.amplitude_loss)
             # Why: The leaky doublet lies above its infinite-lattice value.
@@ -158,7 +158,7 @@ class LossSplitTests(unittest.TestCase):
     def test_losses_sum_to_the_total(self):
         for shape in ("CC", "ET"):
             guide = structure(shape)
-            terms = cal.solve_coupling(guide, cutoff=10)
+            terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
             for band in cal.solve_periodic(terms, cal.solve_bragg(guide))[:2]:
                 for length in (70e-6, 500e-6):
                     target = length * (band.detuning - 1j * band.amplitude_loss)
@@ -191,7 +191,7 @@ class ReproducibleFieldTests(unittest.TestCase):
         cls.targets = {}
         for shape in ("CC", "ET"):
             guide = structure(shape)
-            cls.terms[shape] = cal.solve_coupling(guide, cutoff=10)
+            cls.terms[shape] = cal.solve_coupling(guide, cutoff=10, reflections=False)
             cls.targets[shape] = [
                 70e-6 * (b.detuning - 1j * b.amplitude_loss)
                 for b in cal.solve_periodic(cls.terms[shape], cal.solve_bragg(guide))
@@ -269,7 +269,7 @@ class ReproducibleFieldTests(unittest.TestCase):
 class ResolutionTests(unittest.TestCase):
     def solve(self, target, sections, matrix=None):
         guide = structure("ET")
-        terms = cal.solve_coupling(guide, cutoff=10)
+        terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
         if matrix is not None:
             total = terms.direct + terms.radiation + terms.higher
             terms = cal.Coupling(total * matrix, np.zeros((4, 4)))
@@ -301,7 +301,7 @@ class ResolutionTests(unittest.TestCase):
     def test_band_edges_are_resolved_at_every_size(self):
         for shape in ("CC", "ET"):
             guide = structure(shape)
-            terms = cal.solve_coupling(guide, cutoff=10)
+            terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
             for band in cal.solve_periodic(terms, cal.solve_bragg(guide))[:2]:
                 for length in (70e-6, 500e-6, 2e-3):
                     target = length * (band.detuning - 1j * band.amplitude_loss)

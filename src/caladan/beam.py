@@ -47,7 +47,8 @@ class FarField:
 
         The result has the unit of power per steradian. Modes at different
         frequencies do not interfere, so add their results on the same angles.
-        Reflection and refraction at the surface are not included.
+        The surface reflects as at normal incidence, and refraction by claddings
+        between the emitter and the air is not included.
         """
         if not (math.isfinite(power) and power >= 0):
             raise ValueError("power must be finite and nonnegative")
@@ -57,7 +58,7 @@ class FarField:
         """Share of the mode's lost power that goes up through the angle window.
 
         half_angle limits it to a cone around the surface normal, in radians.
-        Without a cone it approaches half of the surface fraction as the window
+        Without a cone it approaches the share of upward_loss as the window
         grows. The side lobes of the square aperture leave a tail that falls as
         one over the width of the window. The automatic angles miss up to 3% for
         modes A to C of the Liang 2012 cavities, and more if the beam is wider. The
@@ -222,7 +223,7 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
 
     The angles are measured from the surface normal in the xz and yz planes, and
     the formula holds up to grazing angles. The emitted field is constant over
-    each cell of the finite solution. Reflection at the surface is ignored.
+    each cell of the finite solution. The stack reflects as at normal incidence.
 
     Omitted angles are chosen from the cavity size and wavelength, with steps of
     an eighth of the diffraction limit.
@@ -251,12 +252,11 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
     peak = math.sqrt(np.max(np.sum(abs(fields) ** 2, axis=0)))
     if not math.isfinite(peak) or peak == 0:
         raise ValueError("mode emits no finite field at the sampled angles")
-    # Why: The film emits equally up and down, so half of the surface loss goes up.
-    # Why: Parseval's theorem shares it out over k^2 / 4 pi^2 times the solid angle.
+    # Why: Parseval's theorem shares the power out over k^2 / 4 pi^2 times the solid
+    # Why: angle.
     emitted = np.sum(abs(near) ** 2) * (length / n) ** 2
     density = (peak * coefficients.wavenumber / math.tau) ** 2 / emitted
-    surface = mode.surface_loss
-    share = surface / 2 / mode._lost if surface > 0 else math.nan
+    share = mode.upward_loss / mode._lost if mode.surface_loss > 0 else math.nan
     power = np.sum(abs(near) ** 2, axis=0)
     centers = np.arange(n) - (n - 1) / 2
     spread, covariance = [], []

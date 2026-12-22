@@ -7,6 +7,7 @@ Each directory compares Caladan with published results. It holds the scripts, re
 | [liang_2011](liang_2011) | Infinite periodic PCSELs | None |
 | [liang_2012](liang_2012) | Finite square cavities and beams | None |
 | [size_scaling](size_scaling) | Losses of cavities up to 16000 periods wide | None |
+| [rcwa](rcwa) | Radiation of a PCSEL with an air surface | grcwa |
 | [fan_2002](fan_2002) | Guided resonances of a slab in air | Meep |
 | [liu_2012](liu_2012) | Transmission of the same slab | S4 |
 
@@ -16,4 +17,4 @@ Run them as modules from the repository root after installing Caladan.
 python -m benchmarks.fan_2002.run --output out
 ```
 
-Meep, S4 and matplotlib are optional. Without them, the scripts reuse the recorded results and skip the plots.
+Meep, S4, grcwa and matplotlib are optional. Without them, the scripts reuse the recorded results and skip the plots.

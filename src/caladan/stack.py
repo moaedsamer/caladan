@@ -51,7 +51,10 @@ class _Stack:
     down: np.ndarray
 
     @classmethod
-    def build(cls, structure: Structure, wavelength: float) -> _Stack:
+    def build(
+        cls, structure: Structure, wavelength: float, transverse: float = 0.0
+    ) -> _Stack:
+        """transverse is the wavenumber along the layers of a TE wave (rad/m)."""
         _positive(wavelength, "wavelength")
         layers = structure.layers
         epsilon = np.array(
@@ -66,9 +69,10 @@ class _Stack:
             raise ValueError("relative permittivity cannot be zero")
         if np.any(epsilon[[0, -1]].imag != 0) or np.any(epsilon[[0, -1]].real < 0):
             raise ValueError("the outer media must be lossless and transparent")
-        q = math.tau / wavelength * np.sqrt(epsilon)
+        square = (math.tau / wavelength) ** 2 * epsilon - transverse**2
+        q = np.sqrt(square)
         # Why: The passive root decays along its direction of travel.
-        q = np.where(q.imag < 0, np.where(epsilon.real < 0, -q, q), q)
+        q = np.where(q.imag < 0, np.where(square.real < 0, -q, q), q)
         widths = np.array([0, *(layer.thickness for layer in layers), 0])
         edges = np.concatenate([[0], np.cumsum(widths[1:-1])])
         up = _reflections(q, widths)

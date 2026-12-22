@@ -113,11 +113,11 @@ class AbsorptionTests(unittest.TestCase):
 
     def test_absorption_is_reported_separately(self):
         length = 150e-6
-        clear = cal.solve_coupling(absorbing([], 0), cutoff=10)
+        clear = cal.solve_coupling(absorbing([], 0), cutoff=10, reflections=False)
         plain = cal.solve_lasing(clear, length)
         for imaginary in (0.01, -0.002):
             guide = absorbing([1, 2, 3], imaginary)
-            terms = cal.solve_coupling(guide, cutoff=10)
+            terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
             modal = cal.solve_bragg(guide).absorption_loss
             self.assertAlmostEqual(2 * terms.absorption, modal)
             result = cal.solve_lasing(terms, length)
@@ -166,7 +166,9 @@ class AbsorptionTests(unittest.TestCase):
         length = 150e-6
         shares = []
         for imaginary in (0, -0.009, -0.02):
-            terms = cal.solve_coupling(absorbing([2], imaginary), cutoff=10)
+            terms = cal.solve_coupling(
+                absorbing([2], imaginary), cutoff=10, reflections=False
+            )
             mode = cal.solve_lasing(terms, length).modes[0]
             beam = cal.solve_far_field(mode)
             shares.append((mode.surface_fraction, beam.power_fraction()))
