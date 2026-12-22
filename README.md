@@ -58,10 +58,6 @@ Check a structure by eye with [`examples/draw_structure.py`](examples/draw_struc
 
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
 
-### Use wavelength-dependent indices
-
-[`examples/algaas.py`](examples/algaas.py) finds the Bragg wavelength of a patterned GaAs film between AlGaAs claddings and computes its band edges. It uses `cal.algaas_index(x, wavelength)`, the real index at 23 °C from [Gehrsitz et al.](https://doi.org/10.1063/1.373462). The Al mole fraction runs from 0 (GaAs) to 1 (AlAs). Supply vacuum wavelengths in metres, from 730 nm to below 3 µm, with photon energy at least 30 meV below the direct gap. The model omits absorption and strain.
-
 ## Conventions
 
 - Lengths are in metres. Layers run bottom to top.
@@ -72,6 +68,10 @@ More scripts are in [`examples/`](examples). Each function's docstring gives its
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
 - For dispersive materials, define a function `device(wavelength)` that builds the same geometry with indices at that vacuum wavelength. Use `stack, ref = cal.solve_dispersive_bragg(device, (950e-9, 1050e-9))` with bounds inside your data. Pass `cal.solve_coupling(stack, mode=ref.order)` and `ref` to `solve_periodic` so the frequency shift includes material dispersion.
 - Results can be pickled. Those that hold arrays compare by identity. Compare their arrays with NumPy.
+
+## Wavelength-dependent indices
+
+[`examples/algaas.py`](examples/algaas.py) finds the Bragg wavelength of a patterned GaAs film between AlGaAs claddings and computes its band edges. It uses `cal.algaas_index(x, wavelength)`, the real index at 23 °C from [Gehrsitz et al.](https://doi.org/10.1063/1.373462). The Al mole fraction runs from 0 (GaAs) to 1 (AlAs). Supply vacuum wavelengths in metres, from 730 nm to below 3 µm, with photon energy at least 30 meV below the direct gap. The model omits absorption and strain. See the [sample comparisons](benchmarks/gehrsitz_2000).
 
 ## Validation
 

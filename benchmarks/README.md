@@ -4,6 +4,7 @@ Each directory compares Caladan with published results. It holds the scripts, re
 
 | Directory | Reference | External solver |
 |---|---|---|
+| [gehrsitz_2000](gehrsitz_2000) | AlGaAs index at 23 °C against individual sample fits | None |
 | [liang_2011](liang_2011) | Infinite periodic PCSELs | None |
 | [liang_2012](liang_2012) | Finite square cavities and beams | None |
 | [wenzel_2025](wenzel_2025) | Coupling matrices, thresholds, linewidth and single-mode limit of two devices | None |

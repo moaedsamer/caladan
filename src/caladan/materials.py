@@ -21,7 +21,9 @@ def algaas_index(x: float, wavelength: float) -> float:
     # Reference: At 296.15 K the GaAs gap is 1.15007601 in inverse micrometres.
     energy = 1e-6 / wavelength
     gap = 1.15007601 + 1.1308 * x + 0.1436 * x**2
-    if (gap - energy) * 1.239856 < 0.030:
+    # Reference: Eq. 14 gives a measured direct gap distinct from the fitted pole.
+    measured_gap = 1.15007601 * 1.239856 + 1.36 * x + 0.22 * x**2
+    if min(measured_gap, gap * 1.239856) - energy * 1.239856 < 0.030:
         raise ValueError("photon energy must be at least 30 meV below the direct gap")
     a = (
         6.09029377
