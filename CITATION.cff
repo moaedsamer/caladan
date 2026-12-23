@@ -6,6 +6,7 @@ authors:
   - given-names: Ali Muhsin
     family-names: Alfridawi
     orcid: "https://orcid.org/0009-0005-6882-4182"
+doi: 10.5281/zenodo.25548283
 version: "0.1.0"
 date-released: "2026-12-22"
 repository-code: "https://github.com/oakb1ack/caladan"

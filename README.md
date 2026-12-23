@@ -1,5 +1,7 @@
 # Caladan
 
+[![PyPI](https://img.shields.io/pypi/v/caladan)](https://pypi.org/project/caladan/) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25548283.svg)](https://doi.org/10.5281/zenodo.25548283)
+
 Caladan is a Python library for modeling photonic crystal surface-emitting lasers (PCSELs) with coupled-wave theory. It takes a layered structure with a periodic hole pattern and predicts its lasing modes, threshold losses and beam.
 
 ![Far fields of cavities with circular and triangular holes](docs/images/far_field.png)
@@ -115,7 +117,7 @@ Caladan is suited to low-contrast semiconductor PCSELs. Against RCWA for a typic
 
 ## Citation
 
-Cite Ali Muhsin Alfridawi, *Caladan: Coupled-wave modeling of photonic crystal surface-emitting lasers*, with the version or commit you used. GitHub can export BibTeX from [CITATION.cff](CITATION.cff).
+Cite Ali Muhsin Alfridawi, *Caladan: Coupled-wave modeling of photonic crystal surface-emitting lasers*, with the version or commit you used. The DOI [10.5281/zenodo.25548283](https://doi.org/10.5281/zenodo.25548283) covers all versions, and its page lists one for each release. GitHub can export BibTeX from [CITATION.cff](CITATION.cff).
 
 ## Contributing
 
