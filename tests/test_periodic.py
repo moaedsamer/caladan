@@ -44,7 +44,7 @@ class PeriodicTests(unittest.TestCase):
             self.assertAlmostEqual(mode.power_loss, 0, delta=1e-8)
         for mode in modes[2:]:
             self.assertGreater(mode.power_loss, 0)
-        matrix = terms.direct + terms.radiation + terms.higher
+        matrix = terms.total
         for mode in modes:
             value = mode.detuning - 1j * mode.amplitude_loss
             np.testing.assert_allclose(

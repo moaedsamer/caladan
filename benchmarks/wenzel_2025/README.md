@@ -25,6 +25,7 @@ python -m benchmarks.wenzel_2025.hole_burning
 - **Agreement:** no entry differs by more than 18 /cm (air) or 1.9 /cm (InGaP), which is 1.8% and 0.5% of the largest entry. All imaginary diagonals and the coupling between x and y waves agree within 2 /cm. Within the paper's rounding are the Rx–Ry type entries for air, and all coupling between x and y waves for InGaP.
 - **Error in the paper:** both holes are symmetric under exchange of x and y, so the Rx and Ry blocks should be equal. The printed ones differ by up to 7 /cm for air. That is up to half of the difference to Caladan. The rest is unexplained.
 - **Cutoff:** the paper states a cutoff of m² + n² ≤ 200. With a square cutoff of 14, which includes more orders, Caladan's diagonal is still 9% too low. The default sum, extrapolated to infinity, comes within 2%.
+- **Repeated scattering:** the paper's model scatters once, so everything here uses `repeated=False`. The default of Caladan raises the diagonal for air from 761 to 959 /cm, and changes the lowest power loss of a 300 µm cavity from 24.3 to 22.0 /cm for air and from 29.3 to 30.2 /cm for InGaP.
 - **Reflections:** without them, the imaginary diagonal would be 178 instead of 206 /cm for air.
 
 The paper uses exp(+iωt), so its matrices are conjugated here. The directions of the waves and of the hole stay the same. The origin is read from its Fig. 1b, where the square around the triangle is centered in the cell. Nothing was fitted.

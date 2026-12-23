@@ -45,12 +45,15 @@ class PatternedLayersTests(unittest.TestCase):
                 for films in ([120e-9], cuts)
             )
             with self.subTest(cuts=cuts, index=index):
-                for name in ("direct", "radiation", "higher", "upward", "downward"):
+                for name in ("direct", "radiation", "higher"):
                     np.testing.assert_allclose(
                         getattr(parts, name), getattr(whole, name), atol=1e-3
                     )
-                # Why: The phase depends on where the stack ends, which is the same.
-                np.testing.assert_allclose(parts.waves, whole.waves, rtol=1e-7)
+                # Why: Repeated scattering takes a finite number of polynomials in each
+                # Why: film. From 16 to 24 per period it also changes by up to 2e-4.
+                for name in ("total", "upward", "downward", "waves"):
+                    a, b = getattr(parts, name), getattr(whole, name)
+                    np.testing.assert_allclose(a, b, atol=5e-4 * abs(b).max())
 
     def test_two_films_against_the_field_of_a_source_plane(self):
         films = [(70e-9, triangle(0.6)), (90e-9, cal.Circle(0.25 * A, AIR))]
@@ -84,7 +87,7 @@ class PatternedLayersTests(unittest.TestCase):
                         )
         expected = -(k**4) / (2 * math.tau / A) * total
         self.assertAlmostEqual(terms.radiation[0, 0] / expected, 1, delta=1e-9)
-        lost = 1j * (terms.radiation - terms.radiation.conj().T)
+        lost = 1j * (terms.total - terms.total.conj().T)
         np.testing.assert_allclose(lost, terms.upward + terms.downward, atol=1e-6)
 
     def test_tapered_hole_converges(self):
@@ -92,10 +95,12 @@ class PatternedLayersTests(unittest.TestCase):
             t = (np.arange(slices) + 0.5) / slices
             films = [(120e-9 / slices, triangle(0.7 - 0.3 * x)) for x in t]
             guide = device(films)
-            terms = cal.solve_coupling(guide)
+            # Why: Orders beyond the first decay within less than a slice, so they
+            # Why: reach second order only with many more slices.
+            terms = cal.solve_coupling(guide, cutoff=1)
             return cal.solve_periodic(terms, cal.solve_bragg(guide))[0].power_loss
 
-        losses = [loss(n) for n in (1, 2, 4, 8)]
+        losses = [loss(n) for n in (2, 4, 8, 16)]
         steps = abs(np.diff(losses))
         # Why: The midpoint rule is second-order, so each halving divides by four.
         self.assertAlmostEqual(steps[0] / steps[1], 4, delta=0.8)

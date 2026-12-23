@@ -132,7 +132,7 @@ class FiniteTests(unittest.TestCase):
     def test_no_nearby_mode_is_skipped(self):
         # Why: Circular holes pair most modes, and a Krylov search can miss a partner.
         terms = cal.solve_coupling(structure("CC"))
-        matrix = terms.direct + terms.radiation + terms.higher
+        matrix = terms.total
         values = dense(matrix, 70e-6, 14)[0]
         # Why: At the last two, the first search does miss one.
         targets = (-13 - 0.1j, -6.6 - 0.2j, -4, -3.5 - 0.2j, 9.4 - 2.2j)
@@ -201,7 +201,7 @@ class ReproducibleFieldTests(unittest.TestCase):
 
     def solve(self, shape, band=0, scale=1.0, sections=14, count=1):
         terms = self.terms[shape]
-        matrix = scale * (terms.direct + terms.radiation + terms.higher)
+        matrix = scale * terms.total
         target = self.targets[shape][band] + (0.88 - 0.12j if band > 1 else 0)
         return cal.solve_finite(
             cal.Coupling(matrix, np.zeros((4, 4))),
@@ -273,7 +273,7 @@ class ResolutionTests(unittest.TestCase):
         guide = structure("ET")
         terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
         if matrix is not None:
-            total = terms.direct + terms.radiation + terms.higher
+            total = terms.total
             terms = cal.Coupling(total * matrix, np.zeros((4, 4)))
         (mode,) = cal.solve_finite(terms, 150e-6, sections=sections, target=target)
         return mode

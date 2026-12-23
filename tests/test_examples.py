@@ -54,7 +54,7 @@ class ExampleTests(unittest.TestCase):
         self.assertIsNotNone(match, result.stdout)
         threshold_loss = float(match.group(1))
         # Why: 0.2 /cm allows a rounding step but not a change of numerical method.
-        self.assertAlmostEqual(threshold_loss, 100.6, delta=0.2)
+        self.assertAlmostEqual(threshold_loss, 116.0, delta=0.2)
 
     def test_every_example_script(self):
         scripts = sorted(EXAMPLES.glob("*.py"))

@@ -45,7 +45,8 @@ def structure(shape):
 
 def bands(shape):
     guide = structure(shape)
-    terms = cal.solve_coupling(guide)
+    # Why: The paper has one scattering only.
+    terms = cal.solve_coupling(guide, repeated=False)
     return terms, cal.solve_periodic(terms, cal.solve_bragg(guide))[:2]
 
 

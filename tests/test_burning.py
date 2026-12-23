@@ -17,7 +17,7 @@ class HoleBurningTests(unittest.TestCase):
     def setUpClass(cls):
         cls.guide = run.device("air", absorbing=True)
         cls.reference = cal.solve_bragg(cls.guide)
-        cls.coupling = cal.solve_coupling(cls.guide)
+        cls.coupling = run.solve(cls.guide)
 
     def arguments(self, length, current, diffusion, guide=None):
         guide = guide or self.guide

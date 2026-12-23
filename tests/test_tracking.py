@@ -21,7 +21,7 @@ def modes(guide):
 
 def circles(fraction):
     """Slab in which modes B, C and D cross near a hole radius of 0.3 a."""
-    core, clad = cal.Material("core", 3.52), cal.Material("cladding", 2.9)
+    core, clad = cal.Material("core", 3.52), cal.Material("cladding", 2.8)
     hole = cal.Circle(fraction * PERIOD, AIR)
     return cal.Structure(
         cal.Lattice.square(PERIOD),
@@ -103,7 +103,8 @@ class TrackingTests(unittest.TestCase):
             for mode in pair:
                 self.assertAlmostEqual(mode.parity("half_turn"), -1)
         self.assertEqual(tracked[-1][1].label, "D")
-        for before, after in zip(tracked, tracked[1:], strict=False):
+        # Why: The first point keeps the pair of the solver, which may not be orthogonal.
+        for before, after in zip(tracked[1:], tracked[2:], strict=False):
             for m, n in zip(before, after, strict=True):
                 # Why: The matched fields keep their phase and the basis of the pair.
                 self.assertGreater(np.vdot(m.amplitudes, n.amplitudes).real, 0.99)
@@ -134,7 +135,7 @@ class TrackingTests(unittest.TestCase):
         guide = liang_2011()
         terms = cal.solve_coupling(guide, cutoff=10)
         reference = cal.solve_bragg(guide)
-        matrix = terms.direct + terms.radiation + terms.higher
+        matrix = terms.total
         norm = np.linalg.norm(matrix)
         first = cal.solve_periodic(matrix, reference)
         rng = np.random.default_rng(147)

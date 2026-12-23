@@ -9,20 +9,20 @@ python -m benchmarks.rcwa.surface > benchmarks/rcwa/surface.csv
 
 | Cladding (nm) | RCWA | Caladan | Caladan without reflections |
 |---:|---:|---:|---:|
-| infinite | 523 | 368 | 359 |
-| 1400 | 337 | 265 | 359 |
-| 1420 | 369 | 244 | 359 |
-| 1440 | 528 | 285 | 359 |
-| 1460 | 892 | 432 | 359 |
-| 1480 | 1152 | 716 | 359 |
-| 1500 | 791 | 696 | 359 |
-| 1520 | 478 | 436 | 359 |
-| 1540 | 353 | 298 | 359 |
-| 1560 | 342 | 247 | 359 |
+| infinite | 523 | 444 | 359 |
+| 1400 | 336 | 305 | 359 |
+| 1420 | 369 | 297 | 359 |
+| 1440 | 528 | 369 | 359 |
+| 1460 | 892 | 577 | 359 |
+| 1480 | 1152 | 911 | 359 |
+| 1500 | 791 | 800 | 359 |
+| 1520 | 478 | 486 | 359 |
+| 1540 | 353 | 336 | 359 |
+| 1560 | 342 | 292 | 359 |
 
-- Light reflected by the surface changes Q by a factor of 3.4 in RCWA and 2.9 in Caladan. Relative to an infinite cladding, both range from about 0.65 to 2.
-- **Caladan's Q is too low at every thickness,** by 1.4 times without the surface. Its curve is also shifted by about 15 nm. This remains without reflections, so it comes from the four-wave model and not from the layers. A likely part of it is light that scatters through higher orders before it leaves, which the model leaves out.
-- Frequencies agree within 0.0004 in ωa/2πc.
+- Light reflected by the surface changes Q by a factor of 3.4 in RCWA and 3.1 in Caladan. Relative to an infinite cladding, both range from about 0.65 to 2.1.
+- **Caladan's Q is too low at most thicknesses,** by 1.2 times without the surface and at most 1.5 times with it. Its curve is slightly shifted. The columns without reflections leave out repeated scattering too.
+- Frequencies agree within 0.0001 in ωa/2πc.
 - From 49 to 101 Fourier orders, Q changes by at most 1.5% and the frequency by 0.00005. The pole fit leaves an error below 0.5% of the transmission.
 - As a check, the same script gives Q = 209 for the Fan slab at r/a = 0.2, where Meep gives 206.
 - Caladan's Q is 2π/a over the power loss. The group index would raise it by 2%.
@@ -38,18 +38,19 @@ python -m benchmarks.rcwa.polarization > benchmarks/rcwa/polarization.csv
 
 | Q, Caladan / RCWA, at a hole index of | 1 | 2 | 2.5 | 3 | 3.3 |
 |---|---:|---:|---:|---:|---:|
-| CC C, D | 168 / 232 | 276 / 310 | 476 / 497 | 1370 / 1380 | 5470 / 6640 |
-| ET A | 3430 / 2650 | 6020 / 5940 | 11,000 / 11,000 | 30,000 / 30,000 | 110,000 / 100,000 |
-| ET B | 31,000 / 740,000 | 2,900,000 / 32,000 | 400,000 / 30,000 | 240,000 / 84,000 | 890,000 / 600,000 |
-| ET C | 186 / 225 | 305 / 323 | 527 / 535 | 1520 / 1550 | 6060 / 6200 |
-| ET D | 197 / 253 | 321 / 340 | 554 / 565 | 1600 / 1620 | 6450 / 7100 |
+| CC C, D | 188 / 232 | 284 / 310 | 475 / 497 | 1350 / 1380 | 5420 / 6640 |
+| ET A | 1840 / 2650 | 4390 / 5940 | 8880 / 10,800 | 26,900 / 29,500 | 96,600 / 100,000 |
+| ET B | 394,000 / 736,000 | 33,800 / 31,700 | 31,700 / 29,900 | 82,600 / 83,600 | 572,000 / 604,000 |
+| ET C | 183 / 225 | 297 / 323 | 512 / 535 | 1490 / 1550 | 5990 / 6200 |
+| ET D | 194 / 253 | 313 / 340 | 545 / 565 | 1600 / 1620 | 6450 / 7100 |
 
-- **Frequencies agree within 0.0008** in ωa/2πc for every mode, and within 0.0005 from an index of 2.
-- **Bright modes:** Caladan's loss is 22 to 38% too high for air holes, 6 to 12% at an index of 2 and at most 5% at 2.5 and 3. At 3.3 it is 2 to 21% too high.
-- **Do not trust the loss of a mode that radiates weakly.** For ET mode B, Caladan is about ninety times too low at an index of 2 and 24 times too high for air holes. RCWA has converged there from an index of 2, but not for air holes.
+- **Frequencies agree within 0.0005** in ωa/2πc for every mode, and within 0.0003 from an index of 2.
+- **Bright modes:** Caladan's loss is 23 to 30% too high for air holes, 9% at an index of 2 and at most 5% at 2.5 and 3. At 3.3 it is 3 to 23% too high.
+- **Weak modes:** the loss of ET mode B agrees within 7% from an index of 2. It is the small rest of contributions that nearly cancel, so light that scatters repeatedly decides it. With `repeated=False` it is about ninety times too low at an index of 2 and 24 times too high for air holes.
+- **RCWA has not converged for ET mode A, nor for mode B with air holes.** Its Q for mode A still falls with the number of orders. If the error falls as one over their radius, it ends at 2070, 4650, 9160, 27,400 and 97,800, which Caladan matches within 11% for air holes and 6% otherwise. For mode B with air holes no limit can be given, but the Q of both exceeds 300,000.
 - Circles keep A and B dark in both. RCWA gives Q above 10⁹, which is infinite to rounding.
-- A likely cause of the errors in ET mode B and at 3.3 is **TM modes, which Caladan leaves out.** [polarization.csv](polarization.csv) lists them between the TE band edges, some within 0.0003 of a mode that disagrees. Light that scatters twice before it leaves is also missing.
-- Cutoffs of 5, 10 and 20 are in [band_edges.csv](band_edges.csv). They change the bright Q by at most 2%, that of ET mode A by up to 23% and that of ET mode B by up to a factor of nine.
+- **Guided TM modes are left out,** which is a likely cause of the remaining errors, most of all at 3.3. [polarization.csv](polarization.csv) lists them between the TE band edges, some within 0.0003 of a mode that disagrees.
+- Plain cutoffs of 5, 10 and 20 are in [band_edges.csv](band_edges.csv). From 10 to 20 they change the bright Q by at most 1.3%, that of ET mode A by up to 13% and that of ET mode B by up to 21%, both for air holes.
 - From 197 to 397 orders, RCWA changes the Q for air holes by at most 1% for bright modes, 12% for ET mode A and 35% for ET mode B, and frequencies by up to 0.00012. The sharp corners of ET converge slowest.
 
 ## Group index
@@ -66,4 +67,4 @@ python -m benchmarks.rcwa.contrast > benchmarks/rcwa/contrast.csv
 | Fan slab | 0.811 | 0.811 |
 
 - The effective index would give 1. The RCWA values are the same for 25, 49 and 101 orders.
-- **At high contrast the model has other errors, which the group index does not remove.** For air holes in the slab, the shift of the bright pair is a third too small, and the effective index would come closer by accident. RCWA itself still changes by 10% from 49 to 101 orders there.
+- **At high contrast the model has other errors, which the group index does not remove.** For air holes in the slab, the shift of the bright pair is 28% too large. RCWA itself still changes by 10% from 49 to 101 orders there.

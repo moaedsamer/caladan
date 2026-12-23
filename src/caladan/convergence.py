@@ -1,12 +1,12 @@
 """Error of a finite cavity from each numerical setting."""
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 from scipy.constants import c
 
-from .coupling import Coupling, _tail, solve_coupling
+from .coupling import _solve_coupling
 from .finite import FiniteMode, solve_finite
 from .geometry import Structure, _integer
 from .lasing import _sample, solve_lasing
@@ -115,18 +115,23 @@ def check_convergence(
     The arguments are those of solve_coupling and solve_lasing, with the values in
     use. order and cutoff are halved and doubled, and sections changes by a factor of
     √2 each way. sections is the number per side, also for a rectangle. Without
-    cutoff, the extrapolation of solve_coupling is checked instead of a plain sum.
+    cutoff, the extrapolation of solve_coupling is checked instead of a plain result.
+    A plain result converges slowly, and its estimate can be too low for a weak loss.
     Raise RuntimeError if a mode cannot be followed.
 
     The study covers numerical errors. It says nothing about the model itself.
     """
     order = _integer(order, "quadrature order", 2)
     sections = _integer(sections, "sections", 20)
-    middle = 20 if cutoff is None else _integer(cutoff, "cutoff", 2)
+    extrapolate = cutoff is None
+    middle = 10 if cutoff is None else _integer(cutoff, "cutoff", 2)
     reference = solve_bragg(structure, mode=mode)
 
-    def couple(order, cutoff=cutoff):
-        return solve_coupling(structure, order=order, cutoff=cutoff, mode=mode)
+    def couple(order, cutoff=middle):
+        # Why: Extrapolation from any cutoff shows what is left of its error.
+        return _solve_coupling(
+            structure, order, cutoff, extrapolate, mode, True, True, stacklevel=4
+        )
 
     used = couple(order)
     modes = solve_lasing(
@@ -146,29 +151,15 @@ def check_convergence(
 
     orders = (order // 2, order, 2 * order)
     cutoffs = (middle // 2, middle, 2 * middle)
-    # Why: The largest sum contains all smaller ones.
-    full = couple(order, 2 * middle)
     counts = tuple(round(sections * f) for f in (math.sqrt(0.5), 1, math.sqrt(2)))
     return Convergence(
         study("order", orders, [(couple(n), sections) for n in orders]),
         study(
             "cutoff",
             cutoffs,
-            [(_truncate(full, n, cutoff is None), sections) for n in cutoffs],
+            [(couple(order, n), sections) for n in cutoffs],
         ),
         study("sections", counts, [(used, n) for n in counts]),
-    )
-
-
-def _truncate(coupling: Coupling, cutoff: int, extrapolate: bool) -> Coupling:
-    """Return the coupling that solve_coupling gives with a smaller cutoff."""
-    orders = {
-        (m, n): v
-        for (m, n), v in coupling.orders.items()
-        if max(abs(m), abs(n)) <= cutoff
-    }
-    return replace(
-        coupling, orders=orders, tail=_tail(orders, cutoff) if extrapolate else None
     )
 
 

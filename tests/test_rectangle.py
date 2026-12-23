@@ -25,6 +25,7 @@ def turned(coupling):
         downward=coupling.downward[order],
         orders={key: v[order] for key, v in coupling.orders.items()},
         tail=coupling.tail[order],
+        repeated=coupling.repeated[order],
     )
 
 
@@ -103,7 +104,7 @@ class RectangleTests(unittest.TestCase):
             np.testing.assert_allclose(left.intensity, right.intensity.T, atol=1e-6)
             powers = [beam.power_fraction(0.02) for beam in (left, right)]
             self.assertAlmostEqual(powers[0] / powers[1], 1, delta=1e-5)
-            theta = np.linspace(-0.3, 0.3, 401)
+            theta = np.linspace(-0.6, 0.6, 801)
             left, right = (cal.solve_far_field(m, theta, theta) for m in (a, b))
             np.testing.assert_allclose(left.quality(), right.quality()[::-1], rtol=1e-5)
 

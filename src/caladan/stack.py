@@ -52,9 +52,17 @@ class _Stack:
 
     @classmethod
     def build(
-        cls, structure: Structure, wavelength: float, transverse: float = 0.0
+        cls,
+        structure: Structure,
+        wavelength: float,
+        transverse: complex = 0.0,
+        magnetic: bool = False,
     ) -> _Stack:
-        """transverse is the wavenumber along the layers of a TE wave (rad/m)."""
+        """transverse is the wavenumber along the layers (rad/m).
+
+        Waves are TE, or TM if magnetic is true. Amplitudes are those of the electric
+        field along the layers in both cases.
+        """
         _positive(wavelength, "wavelength")
         epsilon = np.array(structure._averages(), dtype=complex)
         if np.any(epsilon == 0):
@@ -67,8 +75,9 @@ class _Stack:
         q = np.where(q.imag < 0, np.where(square.real < 0, -q, q), q)
         widths = np.array([0, *(layer.thickness for layer in structure.layers), 0])
         edges = np.concatenate([[0], np.cumsum(widths[1:-1])])
-        up = _reflections(q, widths)
-        down = _reflections(q[::-1], widths[::-1])[::-1]
+        admittance = epsilon / q if magnetic else q
+        up = _reflections(q, widths, admittance)
+        down = _reflections(q[::-1], widths[::-1], admittance[::-1])[::-1]
         return cls(q, widths, edges, up, down)
 
     def travel(self, start: int, amplitude: complex) -> list[tuple[complex, complex]]:
@@ -162,11 +171,12 @@ class _Stack:
         return field
 
 
-def _reflections(q, widths):
+def _reflections(q, widths, admittance):
     """Return the reflection seen from the end of each medium, looking onward."""
     seen = np.zeros(len(q), complex)
     for j in range(len(q) - 2, -1, -1):
-        interface = (q[j] - q[j + 1]) / (q[j] + q[j + 1])
+        y, z = admittance[j], admittance[j + 1]
+        interface = (y - z) / (y + z)
         beyond = seen[j + 1] * np.exp(2j * q[j + 1] * widths[j + 1])
         seen[j] = (interface + beyond) / (1 + interface * beyond)
     return seen

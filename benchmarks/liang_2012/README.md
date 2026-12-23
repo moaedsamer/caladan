@@ -59,5 +59,6 @@ Fig. 4.2(i) of the dissertation plots every ET mode as vector art. [digitized.cs
 
 - **For ET, the paper labels different modes.** Its arrows C and D point to the ends of two dense series, at 2.074 and 2.003. Caladan with reflections has the same series, ending at 2.068 and 1.992. Their fields change sign from cell to cell, so Caladan marks them as [unresolved](../../src/caladan/finite.py).
 - **Reflections explain most of the rest.** With them, C and D are within 0.011 of the ET markers and CC is within 0.01 of the table. The RMS distance to well-separated markers halves, from 0.088 to 0.045. The thesis says it neglects reflections, so why they help is not known.
+- The thesis model scatters once, so both rows of Caladan use `repeated=False`.
 - Cutoffs of 5 and 20 change C and D by less than 0.005, but fit the figure worse than the paper's cutoff of 10.
 - For the infinite ET device the thesis gives α of 12.35 and 0.82 cm⁻¹ for A and B. Caladan gives 12.71 and 0.84, or 12.64 and 0.86 with reflections. This 2 to 5% difference is not explained.

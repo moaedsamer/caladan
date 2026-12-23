@@ -9,6 +9,7 @@ from test_finite import dense
 import caladan as cal
 import caladan.lasing as lasing
 from benchmarks.liang_2012.device import structure
+from examples.design import device
 
 
 class LasingTests(unittest.TestCase):
@@ -23,7 +24,7 @@ class LasingTests(unittest.TestCase):
         n = 14
         beta = math.tau / 295e-9
         for shape, terms in self.terms.items():
-            matrix = terms.direct + terms.radiation + terms.higher
+            matrix = terms.total
             for length in (70e-6, 150e-6):
                 result = cal.solve_lasing(terms, length, count=3)
                 values, vectors, average = dense(matrix, length, n)
@@ -107,6 +108,13 @@ class LasingTests(unittest.TestCase):
             [m.value for m in actual.modes], [m.value for m in expected.modes]
         )
         np.testing.assert_allclose(actual.grid_errors, expected.grid_errors, rtol=1e-6)
+
+    def test_mode_resolved_only_on_the_fine_grid(self):
+        # Why: The coarse grid finds this second mode too rough to be a candidate.
+        terms = cal.solve_coupling(device(0.2))
+        result = cal.solve_lasing(terms, 150e-6, sections=36)
+        self.assertTrue(all(mode.resolved for mode in result.modes))
+        self.assertLess(max(result.grid_errors), 0.02 * result.modes[0].power_loss)
 
     def test_grid_error_estimate(self):
         coarse = cal.solve_lasing(self.terms["ET"], 70e-6, sections=28)

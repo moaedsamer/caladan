@@ -135,7 +135,7 @@ def main():
     if args.full:
         print(cal.check_convergence(device(choice.fill), choice.side_um * 1e-6))
         print(f"Wider FWHM (degrees) at the selected point: {choice.width_deg:.4f}")
-        for cutoff, sections in ((40, 28), (80, 28), (None, 40)):
+        for cutoff, sections in ((20, 28), (40, 28), (None, 40)):
             (refined,) = sweep(
                 [choice.fill], [choice.side_um], cutoff=cutoff, sections=sections
             )

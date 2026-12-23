@@ -14,7 +14,7 @@ from examples.carriers import WENZEL_2025
 def linewidth(feature, length):
     """Return the quantities of Figs. 8 to 10 for a side in µm, in their units."""
     device = run.device(feature, absorbing=True)
-    mode = cal.solve_lasing(cal.solve_coupling(device), length * 1e-6).modes[0]
+    mode = cal.solve_lasing(run.solve(device), length * 1e-6).modes[0]
     result = cal.solve_linewidth(
         device, cal.solve_bragg(device), mode, WENZEL_2025, GROUP_INDEX
     )

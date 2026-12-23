@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Changed
+
+- **Losses and frequencies change:** `solve_coupling` now lets light scatter any number of times before it returns to the guided waves or leaves. With one scattering, the loss of weakly radiating modes could be wrong by a factor of ninety. It is now within 7% of RCWA for holes with an index of 2 or more. Pass `repeated=False` for the results of 0.1.0. `reflections=False` still means one scattering. ([#177](https://github.com/oakb1ack/caladan/issues/177))
+- The default of `solve_coupling` extrapolates from cutoffs of 10, 5 and 2, and takes about a second for air holes.
+- `check_convergence` checks cutoffs of 5, 10 and 20 by default.
+
+### Added
+
+- `Coupling.repeated` holds what repeated scattering adds to the coupling matrix.
+- `solve_coupling` warns when large holes leave the guide so close to cutoff that repeated scattering diverges.
+
+### Fixed
+
+- `solve_lasing` no longer fails with "no counterpart on the coarse grid" for a mode that is resolved only on the finer grid.
+
 ## 0.1.0 - 2026-12-22
 
 ### Added
