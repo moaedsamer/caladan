@@ -52,6 +52,20 @@ class StokesTests(unittest.TestCase):
         for value in (dark.degree, dark.orientation, dark.ellipticity):
             self.assertTrue(np.isnan(value).all())
 
+    def test_inconsistent_grids(self):
+        x = beam(1, 0).stokes()
+        with self.assertRaisesRegex(ValueError, "shape"):
+            replace(x, s1=x.s1[0])
+        with self.assertRaisesRegex(ValueError, "shape"):
+            _ = x + beam(1, 0, n=17).stokes()
+
+    def test_small_cone_grid(self):
+        for n in (2, 3):
+            field = replace(beam(1, 0, n=n), resolution=(6.0, 6.0))
+            solid = 2 * math.pi * (1 - math.cos(0.3))
+            self.assertAlmostEqual(field.stokes(0.3).s1, solid, places=12)
+            self.assertAlmostEqual(field.power_fraction(0.3), solid, places=12)
+
     def test_uniform_cone(self):
         angle = 0.5
         solid = 2 * math.pi * (1 - math.cos(angle))

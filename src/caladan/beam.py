@@ -24,10 +24,19 @@ class Stokes:
     s2: np.ndarray
     s3: np.ndarray
 
+    def __post_init__(self):
+        if not (
+            np.shape(self.s0)
+            == np.shape(self.s1)
+            == np.shape(self.s2)
+            == np.shape(self.s3)
+        ):
+            raise ValueError("all four Stokes components must have the same shape")
+
     def __add__(self, other):
         if not isinstance(other, Stokes):
             return NotImplemented
-        if self.s0.shape != other.s0.shape:
+        if np.shape(self.s0) != np.shape(other.s0):
             raise ValueError("Stokes grids must have the same shape")
         return Stokes(
             self.s0 + other.s0,
@@ -173,7 +182,14 @@ class FarField:
         )
         a, around = math.pi / 2 * a[:, None], math.pi / 2 * around
         tx, ty = reach * np.cos(a) * b, reach * np.sin(a)
-        surface = RectBivariateSpline(self.theta_y, self.theta_x, density)
+        # Why: A narrow cone can be resolved by fewer than four samples per axis.
+        surface = RectBivariateSpline(
+            self.theta_y,
+            self.theta_x,
+            density,
+            kx=min(3, len(self.theta_y) - 1),
+            ky=min(3, len(self.theta_x) - 1),
+        )
         values = surface.ev(np.arctan(ty), np.arctan(tx)) / (1 + tx**2 + ty**2) ** 1.5
         rows = (reach * np.cos(a)) ** 2 * values
         return float(around @ rows @ along)
