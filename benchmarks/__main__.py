@@ -31,6 +31,7 @@ from benchmarks.size_scaling import scaling
 from benchmarks.wenzel_2025 import hole_burning, linewidth
 from benchmarks.wenzel_2025 import run as wenzel
 from benchmarks.wenzel_2025 import thresholds as wenzel_thresholds
+from benchmarks.yoshida_2023 import run as yoshida
 
 HERE = Path(__file__).parent
 EXTERNAL = {
@@ -293,6 +294,22 @@ def records() -> list[Record]:
             {
                 "caladan_real": lambda row: row["cwt3d_real"],
                 "caladan_imag": lambda row: row["cwt3d_imag"],
+            },
+        ),
+        Record(
+            "yoshida_2023/devices.csv",
+            yoshida.devices,
+            ("device", "model"),
+            {
+                "band_a": (2e-3, 0),
+                "band_other": (0, 1e-3),
+                "loss": (2e-3, 0),
+                "margin": (2e-3, 0),
+                "width_deg": (2e-4, 0),
+            },
+            {
+                "loss": lambda row: row["formula_loss"],
+                "margin": lambda row: row["formula_margin"],
             },
         ),
         Record(
