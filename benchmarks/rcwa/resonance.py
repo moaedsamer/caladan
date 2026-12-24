@@ -15,10 +15,13 @@ def pattern(inside, hole, host, pixels=PIXELS):
     return np.where(inside(*grid), hole, host).astype(complex)
 
 
-def _solver(frequency, layers, lower, upper, orders):
+def _solver(frequency, layers, lower, upper, orders, bloch=(0, 0)):
+    """bloch is the in-plane wavevector in 2π/a, the same at every frequency."""
     import grcwa
 
-    solver = grcwa.obj(orders, [1, 0], [0, 1], frequency, 0, 0, verbose=0)
+    theta = np.arcsin(np.hypot(*bloch) / (frequency * np.sqrt(lower)))
+    phi = np.arctan2(bloch[1], bloch[0])
+    solver = grcwa.obj(orders, [1, 0], [0, 1], frequency, theta, phi, verbose=0)
     solver.Add_LayerUniform(0, lower)
     for thickness, epsilon in layers:
         if np.ndim(epsilon):
@@ -39,13 +42,13 @@ def transmission(frequency, layers, lower, upper, orders):
     return solver.GetAmplitudes(solver.Layer_N - 1, 0)[0][0]
 
 
-def returned(frequency, layers, lower, upper, orders, drive):
+def returned(frequency, layers, lower, upper, orders, drive, bloch=(0, 0)):
     """Return the light that comes back when evanescent first orders drive a guide.
 
     drive and the result hold H of the orders (1, 0), (-1, 0), (0, 1) and (0, -1),
     for TE waves and then for TM waves. These orders reach dark modes too.
     """
-    solver = _solver(frequency, layers, lower, upper, orders)
+    solver = _solver(frequency, layers, lower, upper, orders, bloch)
     x, back_x, y, back_y = (
         int(np.flatnonzero((solver.G == order).all(axis=1))[0])
         for order in ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -59,11 +62,11 @@ def returned(frequency, layers, lower, upper, orders, drive):
     return solver.GetAmplitudes(0, 0)[1][rows]
 
 
-def evanescent(frequency, layers, lower, upper, orders, waves):
+def evanescent(frequency, layers, lower, upper, orders, waves, bloch=(0, 0)):
     """Drive a TE mode with its fields Rx, Sx, Ry, Sy and read the same pattern."""
     # Why: A wave along x with Ey has -Hx, and one along y with Ex has +Hy.
     drive = np.concatenate([[-1, -1, 1, 1] * np.asarray(waves), np.zeros(4)])
-    back = returned(frequency, layers, lower, upper, orders, drive)
+    back = returned(frequency, layers, lower, upper, orders, drive, bloch)
     return np.vdot(drive, back)
 
 

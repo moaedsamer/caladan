@@ -53,6 +53,25 @@ python -m benchmarks.rcwa.polarization > benchmarks/rcwa/polarization.csv
 - Plain cutoffs of 5, 10 and 20 are in [band_edges.csv](band_edges.csv). From 10 to 20 they change the bright Q by at most 1.3%, that of ET mode A by up to 13% and that of ET mode B by up to 21%, both for air holes.
 - From 197 to 397 orders, RCWA changes the Q for air holes by at most 1% for bright modes, 12% for ET mode A and 35% for ET mode B, and frequencies by up to 0.00012. The sharp corners of ET converge slowest.
 
+## Bands near Γ
+
+The four bands of the same stack as the in-plane wavevector q leaves Γ, along x and along the diagonal, for circles and triangles with a hole index of 2.5 and 3.
+
+```sh
+python -m benchmarks.rcwa.bands > benchmarks/rcwa/bands.csv   # about 50 minutes
+```
+
+| Largest difference from RCWA | Hole index 2.5 | Hole index 3 |
+|---|---:|---:|
+| Frequency ωa/2πc, q up to 0.01 · 2π/a | 0.0002 | 0.00007 |
+| Loss, q up to 0.01 · 2π/a | 18% | 5% |
+| Frequency, q up to 0.03 · 2π/a | 0.0003 | 0.00013 |
+| Loss, q up to 0.03 · 2π/a | 2 times | 1.8 times |
+
+- **The four-wave model holds up to about 0.01 · 2π/a,** which is an angle of 2° in air. Beyond 0.015 the loss of the two upper bands is up to two times too low.
+- Losses below 4 × 10⁻⁵ in ωa/2πc are left out of the table. Up to 0.01 they are within 33%, or 8 × 10⁻⁶.
+- Band C along x is nearly flat, and in 16 rows other light spoils the fit of its pole or that of a neighbor. Rows with a fit error above 0.01 are not compared.
+
 ## Group index
 
 Caladan converts detuning into frequency with the group index n_g. [contrast.csv](contrast.csv) tests this on the bright pair of the Liang 2011 stack and the [Fan slab](../fan_2002), as the index of square holes approaches that of the host.

@@ -14,6 +14,7 @@
 - Compute the far field through the lower surface with `solve_far_field(mode, surface="lower")`. The upper surface stays the default. `Coupling.lower_waves` holds the emitted amplitudes. ([#203](https://github.com/oakb1ack/caladan/issues/203))
 - Read polarization maps and collect light over a cone with `FarField.stokes`. ([#198](https://github.com/oakb1ack/caladan/issues/198))
 - Export the holes of a finite cavity to a GDSII file with `write_gds`. `Circle.outline` and `Ellipse.outline` take the number of points. ([#200](https://github.com/oakb1ack/caladan/issues/200))
+- Compute frequency and loss of the four bands near Γ with `solve_bands`, or at one wavevector with `solve_periodic(..., wavevector=(kx, ky))`. ([#61](https://github.com/oakb1ack/caladan/issues/61))
 - `Coupling.repeated` holds what repeated scattering adds to the coupling matrix.
 - `solve_coupling` warns when large holes leave the guide so close to cutoff that repeated scattering diverges.
 

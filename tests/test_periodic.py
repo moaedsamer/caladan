@@ -1,10 +1,15 @@
+import math
 import unittest
+from itertools import pairwise
 
 import numpy as np
 from scipy.constants import c
-from stacks import liang_2011
+from scipy.optimize import brentq
+from stacks import PERIOD, liang_2011
 
 import caladan as cal
+
+AIR = cal.Material("air", 1)
 
 
 class PeriodicTests(unittest.TestCase):
@@ -71,3 +76,60 @@ class PeriodicTests(unittest.TestCase):
         for matrix in (np.eye(3), np.full((4, 4), np.nan)):
             with self.assertRaisesRegex(ValueError, "4"):
                 cal.solve_periodic(matrix, self.ref)
+
+
+class BandTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.guide = liang_2011(cal.EquilateralTriangle(0.6 * PERIOD, AIR))
+        cls.reference = cal.solve_bragg(cls.guide)
+        cls.terms = cal.solve_coupling(cls.guide, cutoff=2)
+        cls.unit = math.tau / PERIOD
+
+    def test_gamma_point(self):
+        gamma = cal.solve_periodic(self.terms, self.reference)
+        (modes,) = cal.solve_bands(self.terms, self.reference, [(0, 0)])
+        for a, b in zip(gamma, modes, strict=True):
+            self.assertEqual((a.omega, a.power_loss), (b.omega, b.power_loss))
+
+    def test_uniform_guide_dispersion(self):
+        free = np.zeros((4, 4))
+        errors = []
+        for size in (0.02, 0.01):
+            q = np.array([0.8, 0.6]) * size * self.unit
+            modes = cal.solve_periodic(free, self.reference, q)
+            waves = self.unit * np.array([[1, 0], [-1, 0], [0, 1], [0, -1]]) + q
+            expected = []
+            for beta in np.sort(np.linalg.norm(waves, axis=1)):
+
+                def mismatch(omega, beta=beta):
+                    return cal.solve_te(self.guide, math.tau * c / omega).beta - beta
+
+                low, high = 0.95 * self.reference.omega, 1.05 * self.reference.omega
+                expected.append(brentq(mismatch, low, high, rtol=1e-14))
+            errors.append(max(abs(np.divide([m.omega for m in modes], expected) - 1)))
+        self.assertLess(errors[0], 1e-4)
+        # Why: The group index is that at the Bragg point, so the error is quadratic.
+        self.assertAlmostEqual(errors[0] / errors[1], 4, delta=0.2)
+
+    def test_opposite_wavevectors(self):
+        q = np.array([0.004, 0.003]) * self.unit
+        for a, b in zip(
+            *(cal.solve_periodic(self.terms, self.reference, s * q) for s in (1, -1)),
+            strict=True,
+        ):
+            self.assertAlmostEqual(a.omega / b.omega, 1, delta=1e-12)
+            self.assertAlmostEqual(a.power_loss, b.power_loss, delta=1e-3)
+
+    def test_bands_are_followed(self):
+        path = [(x * self.unit, 0) for x in np.linspace(0, 0.02, 21)]
+        bands = cal.solve_bands(self.terms, self.reference, path)
+        for a, b in pairwise(bands):
+            for old, new in zip(a[:2], b[:2], strict=True):
+                overlap = abs(np.vdot(old.amplitudes, new.amplitudes)) ** 2
+                self.assertGreater(overlap, 0.5)
+
+    def test_invalid_wavevectors(self):
+        for q in (1.0, (1.0,), (math.nan, 0), (0.3 * self.unit, 0)):
+            with self.assertRaisesRegex(ValueError, "wavevector"):
+                cal.solve_periodic(self.terms, self.reference, q)

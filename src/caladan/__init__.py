@@ -42,7 +42,7 @@ from .mode import (
     solve_te_modes,
 )
 from .output import LightCurrent, Linewidth, solve_light_current, solve_linewidth
-from .periodic import PeriodicMode, solve_periodic, track_modes
+from .periodic import PeriodicMode, solve_bands, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
 from .tracking import FiniteTrack, track_finite_modes
 
@@ -83,6 +83,7 @@ __all__ = [
     "algaas_index",
     "check_convergence",
     "liang_indices",
+    "solve_bands",
     "solve_bragg",
     "solve_carriers",
     "solve_coupling",
