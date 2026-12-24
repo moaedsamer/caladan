@@ -10,6 +10,7 @@ from .burning import (
     solve_operating_point,
 )
 from .carriers import CarrierMap, GainMedium, solve_carriers
+from .coefficients import CouplingCoefficients, coupling_coefficients
 from .convergence import Convergence, Estimate, Study, check_convergence
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
@@ -55,6 +56,7 @@ __all__ = [
     "Circle",
     "Convergence",
     "Coupling",
+    "CouplingCoefficients",
     "Ellipse",
     "Estimate",
     "EquilateralTriangle",
@@ -82,6 +84,7 @@ __all__ = [
     "ThresholdGain",
     "algaas_index",
     "check_convergence",
+    "coupling_coefficients",
     "liang_indices",
     "solve_bragg",
     "solve_carriers",
