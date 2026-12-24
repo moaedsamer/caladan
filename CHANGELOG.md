@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Follow the modes of finite cavities through a design sweep with `track_finite_modes`. It reports the loss rank, missing modes and ambiguous matches. `examples/track_modes.py` shows two modes that exchange their loss order. ([#202](https://github.com/oakb1ack/caladan/issues/202))
+
 ## 0.1.0 - 2026-12-22
 
 ### Added
