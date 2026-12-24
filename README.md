@@ -65,6 +65,8 @@ Check a structure by eye with [`examples/draw_structure.py`](examples/draw_struc
 
 ![Layer stack and unit cell of the Liang 2012 device](docs/images/structure.png)
 
+The [fabrication example](examples/fabrication) measures the spread in wavelength, threshold power loss and mode margin across nominally identical devices.
+
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
 
 ### Choose a cavity
