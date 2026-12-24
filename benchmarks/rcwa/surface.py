@@ -11,6 +11,7 @@ from scipy.constants import c
 
 import caladan as cal
 from benchmarks.liang_2012.device import structure
+from benchmarks.quality import radiative_q
 from benchmarks.rcwa.resonance import pattern, resonance
 
 PERIOD = 295e-9
@@ -35,9 +36,10 @@ def caladan(cladding, reflections=True):
     """Return the frequency and Q of the bright pair."""
     guide = device(cladding)
     terms = cal.solve_coupling(guide, reflections=reflections)
-    mode = cal.solve_periodic(terms, cal.solve_bragg(guide))[2]
+    reference = cal.solve_bragg(guide)
+    mode = cal.solve_periodic(terms, reference)[2]
     frequency = mode.omega * PERIOD / (math.tau * c)
-    return frequency, math.tau / PERIOD / mode.power_loss
+    return frequency, radiative_q(mode, reference, terms)
 
 
 def rcwa(job):

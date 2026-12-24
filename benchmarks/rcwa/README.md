@@ -9,23 +9,23 @@ python -m benchmarks.rcwa.surface > benchmarks/rcwa/surface.csv
 
 | Cladding (nm) | RCWA | Caladan | Caladan without reflections |
 |---:|---:|---:|---:|
-| infinite | 523 | 444 | 359 |
-| 1400 | 336 | 305 | 359 |
-| 1420 | 369 | 297 | 359 |
-| 1440 | 528 | 369 | 359 |
-| 1460 | 892 | 577 | 359 |
-| 1480 | 1152 | 911 | 359 |
-| 1500 | 791 | 800 | 359 |
-| 1520 | 478 | 486 | 359 |
-| 1540 | 353 | 336 | 359 |
-| 1560 | 342 | 292 | 359 |
+| infinite | 523 | 456 | 369 |
+| 1400 | 336 | 313 | 369 |
+| 1420 | 369 | 306 | 369 |
+| 1440 | 528 | 379 | 369 |
+| 1460 | 892 | 593 | 369 |
+| 1480 | 1152 | 936 | 369 |
+| 1500 | 791 | 821 | 369 |
+| 1520 | 478 | 498 | 369 |
+| 1540 | 353 | 345 | 369 |
+| 1560 | 342 | 300 | 369 |
 
 - Light reflected by the surface changes Q by a factor of 3.4 in RCWA and 3.1 in Caladan. Relative to an infinite cladding, both range from about 0.65 to 2.1.
-- **Caladan's Q is too low at most thicknesses,** by 1.2 times without the surface and at most 1.5 times with it. Its curve is slightly shifted. The columns without reflections leave out repeated scattering too.
+- **Caladan's Q is too low at most thicknesses,** by 1.1 times without the surface and at most 1.5 times with it. Its curve is slightly shifted. The columns without reflections leave out repeated scattering too.
 - Frequencies agree within 0.0001 in ωa/2πc.
 - From 49 to 101 Fourier orders, Q changes by at most 1.5% and the frequency by 0.00005. The pole fit leaves an error below 0.5% of the transmission.
 - As a check, the same script gives Q = 209 for the Fan slab at r/a = 0.2, where Meep gives 206.
-- Caladan's Q is 2π/a over the power loss. The group index would raise it by 2%.
+- Q = ω n_g / (2αc) throughout, with the power loss 2α from radiation alone and the group index n_g ([quality.py](../quality.py)). Before, this table used 2π/a over the power loss, which is 3% lower.
 
 ## Validity range
 
