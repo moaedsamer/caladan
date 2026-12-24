@@ -20,7 +20,7 @@ def structure_like(structure, *, lattice=None, layers=None, flip=False):
 
 
 def matrix(terms):
-    return terms.direct + terms.radiation + terms.higher
+    return terms.total
 
 
 def spectrum(structure, terms=None):

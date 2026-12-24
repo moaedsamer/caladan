@@ -30,7 +30,7 @@ class SurfaceTests(unittest.TestCase):
         change = np.log(rcwa[1:] / rcwa[0]), np.log(layered[1:] / layered[0])
         self.assertGreater(np.corrcoef(*change)[0, 1], 0.8)
         self.assertAlmostEqual(np.ptp(change[1]) / np.ptp(change[0]), 1, delta=0.15)
-        self.assertTrue(np.all(rcwa / layered > 1) and np.all(rcwa / layered < 2.2))
+        self.assertTrue(np.all(rcwa / layered > 0.95) and np.all(rcwa / layered < 1.6))
 
     def test_rcwa_has_converged(self):
         coarse, fine = (column("grcwa", orders, "q") for orders in ("49", "101"))
@@ -98,10 +98,10 @@ class BandEdgeTests(unittest.TestCase):
         for case in self.cases(modes):
             with self.subTest(case=case):
                 ours, rcwa = self.pair(*case)
-                self.assertAlmostEqual(ours[0], rcwa[0], delta=8e-4)
+                self.assertAlmostEqual(ours[0], rcwa[0], delta=6e-4)
 
     def test_validity_of_the_bright_loss(self):
-        limits = {1.0: (1.2, 1.42), 2.0: (1.05, 1.14), 2.5: (1.0, 1.06)}
+        limits = {1.0: (1.2, 1.32), 2.0: (1.05, 1.12), 2.5: (1.0, 1.06)}
         limits[3.0] = (1.0, 1.05)
         for case in self.cases([("CC", "C"), ("ET", "C"), ("ET", "D")]):
             if case[1] in limits:
@@ -112,13 +112,15 @@ class BandEdgeTests(unittest.TestCase):
                     self.assertGreater(rcwa[1] / ours[1], low)
                     self.assertLess(rcwa[1] / ours[1], high)
 
-    def test_dark_modes_and_the_weak_mode_that_is_wrong(self):
+    def test_dark_and_weak_modes(self):
         for case in self.cases([("CC", "A"), ("CC", "B")]):
             for result in self.pair(*case):
                 self.assertEqual(result[1], np.inf)
-        # Why: Revise the README of the benchmark if Caladan gains TM modes.
-        ours, rcwa = self.pair("ET", 2.5, "B")
-        self.assertGreater(ours[1], 10 * rcwa[1])
+        for case in self.cases([("ET", "B")]):
+            # Why: RCWA has not converged for air holes.
+            if case[1] > 1:
+                ours, rcwa = self.pair(*case)
+                self.assertAlmostEqual(ours[1] / rcwa[1], 1, delta=0.08)
 
     def test_caladan_rows_are_current(self):
         for hole, index in (("CC", 1.0), ("ET", 2.5)):

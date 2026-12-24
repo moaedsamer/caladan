@@ -25,8 +25,8 @@ Set `OPENBLAS_NUM_THREADS=1` when several runs share a machine.
 - `solve_finite` also finds cell-to-cell modes, which can have the lowest loss ([#40](https://github.com/oakb1ack/caladan/issues/40)). Check `mode.resolved`.
 - Labels A to D follow frequency, not symmetry, so a label can jump between physical modes in a sweep ([#81](https://github.com/oakb1ack/caladan/issues/81)). Follow modes with `track_modes`.
 - A hole with fourfold symmetry has a degenerate bright pair, usually C and D but B and C for some large holes. Compare it as a subspace, not mode by mode.
-- Liang's papers leave out light reflected by the stack. Pass `reflections=False` to `solve_coupling` to compare with them.
-- An explicit `cutoff` leaves out the higher orders beyond it, which can lower a weak radiation loss by more than a third. The default extrapolates them.
+- Liang's papers leave out light reflected by the stack and light that scatters more than once. Pass `reflections=False` to `solve_coupling` to compare with them, or only `repeated=False` for papers that include reflections.
+- An explicit `cutoff` leaves out the higher orders beyond it, which can change a weak radiation loss by a fifth or more. The default extrapolates them.
 
 ## When a numerical change is done
 

@@ -207,14 +207,15 @@ def solve_lasing(
     shift = _shift(detuning, loss, COARSE, COARSE)
     # Why: The coarse grid makes a valid mode look rougher, so only the size of the
     # Why: dropped detuning can rule it out here, with room for the grid error.
-    spectrum = [
+    spectrum = _spectrum(coupling, length, edges, shift)
+    candidates = [
         m
-        for m in _spectrum(coupling, length, edges, shift)
+        for m in spectrum
         if m.roughness < 1.2 and m.dropped_detuning < 0.35 * m._allowance
     ]
-    spectrum.sort(key=lambda m: m.power_loss)
+    candidates.sort(key=lambda m: m.power_loss)
     found: list[FiniteMode] = []
-    for start in spectrum:
+    for start in candidates:
         found.sort(key=lambda m: m.power_loss)
         # Why: Refinement changes losses by a few percent and can reorder modes.
         if len(found) >= count:

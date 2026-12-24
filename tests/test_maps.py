@@ -56,7 +56,8 @@ class MapTests(unittest.TestCase):
         options = {"sections": 20, "target": 0, "count": 1}
         (plain,) = cal.solve_finite(self.coupling, LENGTH, **options)
         bump = np.zeros((20, 20))
-        bump[3:9, 11:16] = 1e2
+        # Why: Neighboring modes are 0.01 away, and a larger map would mix them.
+        bump[3:9, 11:16] = 1
         (moved,) = cal.solve_finite(self.coupling, LENGTH, detuning=bump, **options)
         # Why: The adjoint of a reciprocal mode is the mode with all waves reversed.
         rx, sx, ry, sy = plain.fields

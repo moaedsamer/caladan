@@ -75,13 +75,13 @@ class RecordedTests(unittest.TestCase):
         self.assertAlmostEqual(
             float(finest["frequency"]), float(meep["frequency"]), delta=0.001
         )
-        # Why: Four waves give a radiative Q that is about 12% too low.
+        # Why: Four guided waves give a radiative Q that is about 21% too low.
         frequency, q = liu.caladan_modes(liu.RADIUS, 15)["doublet_x"]
-        self.assertAlmostEqual(q / float(finest["q_factor"]), 0.88, delta=0.02)
+        self.assertAlmostEqual(q / float(finest["q_factor"]), 0.79, delta=0.02)
         self.assertAlmostEqual(q, float(rows["Caladan", "15"]["q_factor"]), delta=0.1)
-        # Why: Four waves also shift this mode too little. Revisit the README if this fails.
+        # Why: They also shift this mode too much. Revisit the README if this fails.
         self.assertAlmostEqual(
-            float(finest["frequency"]) - frequency, 0.0048, delta=0.0003
+            float(finest["frequency"]) - frequency, -0.0017, delta=0.0003
         )
 
 

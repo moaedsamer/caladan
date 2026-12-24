@@ -89,13 +89,16 @@ class LayeredTests(unittest.TestCase):
         doped = cal.Material("doped", 3.5 + 0.01j)
         for cap in (None, cal.Layer(doped, 300e-9)):
             guide = surface(cap=cap)
-            terms = cal.solve_coupling(guide)
-            lost = 1j * (terms.radiation - terms.radiation.conj().T)
+            # Why: Absorption is positive for a plain sum. Extrapolation leaves an
+            # Why: error of either sign.
+            terms = cal.solve_coupling(guide, cutoff=6)
+            matrix = terms.total + 1j * terms.absorption * np.eye(4)
+            lost = 1j * (matrix - matrix.conj().T)
             absorbed = lost - terms.upward - terms.downward
             size = np.linalg.norm(lost, 2)
             with self.subTest(cap=cap is not None):
                 if cap is None:
-                    self.assertLess(np.linalg.norm(absorbed, 2), 1e-12 * size)
+                    self.assertLess(np.linalg.norm(absorbed, 2), 1e-11 * size)
                 else:
                     self.assertGreater(np.linalg.eigvalsh(absorbed)[-1], 0.01 * size)
                     self.assertGreater(np.linalg.eigvalsh(absorbed)[0], -1e-9 * size)

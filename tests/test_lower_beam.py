@@ -53,7 +53,7 @@ class LowerBeamTests(unittest.TestCase):
 
     def test_amplitude_from_reciprocity(self):
         guide = self.guide
-        terms = self.mode.coupling
+        terms = cal.solve_coupling(guide, cutoff=5, repeated=False)
         reference = cal.solve_bragg(guide)
         k = reference.omega / c
         q = k * np.sqrt(
@@ -87,6 +87,20 @@ class LowerBeamTests(unittest.TestCase):
             [[0, 0, xi(0, -1), xi(0, 1)], [xi(-1, 0), xi(1, 0), 0, 0]]
         )
         np.testing.assert_allclose(terms.lower_waves, expected, rtol=1e-9)
+
+    def test_amplitudes_carry_the_emitted_power(self):
+        guide = self.guide
+        for repeated in (False, True):
+            terms = cal.solve_coupling(guide, cutoff=5, repeated=repeated)
+            for waves, power, medium in (
+                (terms.waves, terms.upward, guide.upper),
+                (terms.lower_waves, terms.downward, guide.lower),
+            ):
+                flux = terms.wavenumber * medium.n.real / terms.beta
+                with self.subTest(repeated=repeated, medium=medium.name):
+                    np.testing.assert_allclose(
+                        flux * waves.conj().T @ waves, power, rtol=1e-9, atol=1e-6
+                    )
 
     def test_symmetric_stack_emits_mirrored_beams(self):
         base = liang_2011(cal.EquilateralTriangle(180e-9, AIR))

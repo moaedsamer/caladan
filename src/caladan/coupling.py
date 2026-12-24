@@ -2,7 +2,7 @@
 
 import math
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 from itertools import product
 
@@ -12,6 +12,7 @@ from scipy.special import roots_legendre
 
 from .geometry import Material, Structure, _integer
 from .mode import _solve_bragg
+from .scattering import BASIC, _Scattering
 from .stack import _Stack
 
 
@@ -24,7 +25,8 @@ class Coupling:
     wavenumber is the emitted vacuum wavenumber and beta the Bragg wavenumber
     2π/a, both in rad/m. tail estimates the higher orders beyond those in orders.
     absorption is the amplitude attenuation of all four waves from the average
-    imaginary permittivity.
+    imaginary permittivity. repeated holds what light that scatters more than once
+    adds to the other matrices. It is None if they include one scattering only.
 
     upward and downward are Hermitian matrices for the emitted power: waves v lose
     v†·upward·v / v†v through the top, in inverse metres. Light that radiation
@@ -43,6 +45,7 @@ class Coupling:
     upward: np.ndarray | None = None
     downward: np.ndarray | None = None
     lower_waves: np.ndarray | None = None
+    repeated: np.ndarray | None = None
 
     @property
     def higher(self) -> np.ndarray:
@@ -54,7 +57,8 @@ class Coupling:
     def total(self) -> np.ndarray:
         """The complete matrix, whose eigenvalues are δ − iα at the band edge."""
         lossy = -1j * self.absorption * np.eye(4)
-        return self.direct + self.radiation + self.higher + lossy
+        matrix = self.direct + self.radiation + self.higher + lossy
+        return matrix if self.repeated is None else matrix + self.repeated
 
 
 def _transparent(structure):
@@ -66,7 +70,7 @@ def _transparent(structure):
     return Structure(structure.lattice, structure.layers, lower=lower, upper=upper)
 
 
-def _check_reflections(stack, film):
+def _check_reflections(stack, film, stacklevel):
     """Warn if radiation from the film would come back from the rest of the stack."""
     sides = [
         f"{power:.0%} from {name}"
@@ -84,7 +88,7 @@ def _check_reflections(stack, film):
             "the stack reflects light radiated by the patterned layer: "
             f"{' and '.join(sides)}. reflections=False ignores this, so radiation "
             "losses are unreliable",
-            stacklevel=3,
+            stacklevel=stacklevel,
         )
 
 
@@ -159,30 +163,55 @@ def solve_coupling(
     cutoff: int | None = None,
     mode: int | None = None,
     reflections: bool = True,
+    repeated: bool | None = None,
 ) -> Coupling:
     """Compute Bragg coupling for a square guide with patterned films.
+
+    Light can scatter any number of times between all orders before it returns to
+    the four guided waves or leaves. This decides the loss of modes that radiate
+    weakly. repeated=False stops after one scattering, as in Liang's papers. Other
+    guided waves, such as TM modes, are left out in both cases.
 
     Light that starts in one film can end in another. A hole that changes with
     depth is a stack of films, each with its own pattern.
 
-    order sets Gauss-Legendre nodes per dimension for radiation and higher orders.
-    cutoff bounds both intermediate indices. Zero disables higher orders. By
-    default the orders up to 20 are summed and extrapolated to infinity, which
-    leaves an error below 2% of the band-edge losses of the Liang 2012 devices.
-    Holes that fill less than about 0.2% of the cell need a larger cutoff. An
-    explicit cutoff gives the plain sum, as in Liang's papers with a cutoff of 10.
+    order sets Gauss-Legendre nodes per dimension for radiation and higher orders,
+    and the number of polynomials per period of height for repeated scattering.
+    cutoff bounds both indices of every wave. By default the results for 10, 5 and
+    2 are extrapolated to infinity, which leaves an error of about 8% in the loss of
+    the weakest mode of the Liang 2012 triangle and below 3% in the others. With
+    repeated=False the sums up to 20 and 10 are extrapolated. An explicit cutoff
+    gives the plain result, as in Liang's papers with a cutoff of 10. Zero disables
+    higher orders and repeated scattering. Holes that fill less than about 0.2% of
+    the cell need a larger cutoff.
 
     Radiation includes the light that surfaces, mirrors and other layers reflect
     back into the patterned films. reflections=False computes it as if a single film
     continued without end above and below, as in Liang's papers, and warns if the
     rest of the stack reflects more than 2% of the power on either side. waves and
-    lower_waves then hold the field at the upper and lower face of the film.
+    lower_waves then hold the field at the upper and lower face of the film. This
+    model has one scattering only.
 
     mode selects a guided mode as in solve_bragg. Pass the same value to both.
     """
-    order = _integer(order, "quadrature order", 1)
+    if repeated is None:
+        repeated = reflections
+    elif repeated and not reflections:
+        raise ValueError("repeated scattering requires reflections=True")
     extrapolate = cutoff is None
-    cutoff = 20 if cutoff is None else _integer(cutoff, "cutoff", 0)
+    if cutoff is None:
+        cutoff = 10 if repeated else 20
+    return _solve_coupling(
+        structure, order, cutoff, extrapolate, mode, reflections, repeated, stacklevel=4
+    )
+
+
+def _solve_coupling(
+    structure, order, cutoff, extrapolate, mode, reflections, repeated, stacklevel
+) -> Coupling:
+    """Solve as solve_coupling, with or without extrapolation from any cutoff."""
+    order = _integer(order, "quadrature order", 1)
+    cutoff = _integer(cutoff, "cutoff", 0)
     films = [i for i, layer in enumerate(structure.layers) if layer.holes]
     if not films:
         raise ValueError("coupling requires a patterned layer")
@@ -194,18 +223,17 @@ def solve_coupling(
         """Fourier coefficient of the permittivity of every patterned film."""
         return np.array([structure.epsilon_fourier(i, m, n) for i in films])
 
-    ref = _solve_bragg(structure, mode, stacklevel=3)
+    ref = _solve_bragg(structure, mode, stacklevel=stacklevel)
     k = ref.omega / c
     exterior = _transparent(structure)
     vertical = _Stack.build(exterior, math.tau / k)
     if not reflections:
-        _check_reflections(vertical, films[0])
+        _check_reflections(vertical, films[0], stacklevel)
     beta = math.tau / math.hypot(*structure.lattice.a1)
     scale = -(k**2) / (2 * beta)
     overlaps = np.array([ref.overlaps[i + 1] for i in films])
-    basic = ((1, 0), (-1, 0), (0, 1), (0, -1))
     direct = np.zeros((4, 4), complex)
-    for row, (m, n) in enumerate(basic):
+    for row, (m, n) in enumerate(BASIC):
         direct[row, row ^ 1] = scale * (overlaps @ coefficients(2 * m, 2 * n))
     layers = structure.layers
     average = coefficients(0, 0).real
@@ -230,7 +258,7 @@ def solve_coupling(
             emitted[row, pair] = k**2 * sources @ amplitudes
     # Why: The Poynting flux q|E|^2 over the guided flux beta gives inverse metres.
     upward, downward = (
-        q / beta * emitted.conj().T @ emitted
+        _power(q / beta, emitted)
         for q, emitted in zip(outward, (waves, lower_waves), strict=True)
     )
 
@@ -259,14 +287,14 @@ def solve_coupling(
         # Reference: Liang 2011 Eqs. 34–36, projected onto Ey, Ey, Ex, Ex.
         parallel = np.array([n, n, m, m])
         perpendicular = np.array([-m, -m, n, n])
-        incoming = np.array([coefficients(m - x, n - y) for x, y in basic])
-        outgoing = np.array([coefficients(x - m, y - n) for x, y in basic])
+        incoming = np.array([coefficients(m - x, n - y) for x, y in BASIC])
+        outgoing = np.array([coefficients(x - m, y - n) for x, y in BASIC])
         orders[m, n] = (scale / radius2) * (
             np.outer(parallel, parallel) * (outgoing @ longitudinal @ incoming.T)
             + np.outer(perpendicular, perpendicular)
             * (outgoing @ transverse(radius2) @ incoming.T)
         )
-    return Coupling(
+    coupling = Coupling(
         direct,
         radiation,
         orders,
@@ -279,6 +307,88 @@ def solve_coupling(
         downward,
         lower_waves,
     )
+    if not repeated or not cutoff or zero_contrast:
+        return coupling
+
+    bottoms = [sum(layer.thickness for layer in layers[:i]) for i in films]
+    scattering = _Scattering(
+        structure,
+        exterior,
+        [i + 1 for i in films],
+        k,
+        beta,
+        lambda i, z: ref.mode.field(bottoms[i] + z),
+        order,
+    )
+    cutoffs = [cutoff]
+    if extrapolate:
+        cutoffs += [n for n in (cutoff // 2, cutoff // 4) if n]
+    weights = _weights(cutoffs)
+    results = [scattering.solve(coefficients, n) for n in cutoffs]
+    matrix, *radiated = (
+        sum(w * part for w, part in zip(weights, parts, strict=True))
+        for parts in zip(*results, strict=True)
+    )
+    fluxes = outward / beta
+    # Why: The loss of a dark mode is the square of a small amplitude. Its own
+    # Why: extrapolation can turn negative, so use the extrapolated amplitude.
+    excess = np.array(
+        [
+            _power(q, radiated[side])
+            - sum(
+                w * _power(q, result[side + 1])
+                for w, result in zip(weights, results, strict=True)
+            )
+            for side, q in enumerate(fluxes)
+        ]
+    )
+    # Why: Reciprocity holds only for the part that wave reversal keeps.
+    reverse = np.ix_([0, 1], [1, 0, 3, 2], [1, 0, 3, 2])
+    kept = (excess + excess.transpose(0, 2, 1)[reverse]) / 2
+    surplus = kept - excess
+    matrix = matrix - 0.5j * kept.sum(axis=0)
+    _check_guidance(matrix, ref.effective_index, exterior, beta, stacklevel)
+    upward, downward = (
+        _power(q, e) + extra
+        for q, e, extra in zip(fluxes, radiated, surplus, strict=True)
+    )
+    return replace(
+        coupling,
+        waves=np.asarray(radiated[0]),
+        lower_waves=np.asarray(radiated[1]),
+        upward=upward,
+        downward=downward,
+        repeated=matrix - direct - radiation - coupling.higher,
+    )
+
+
+def _weights(cutoffs):
+    """Return the weights that extrapolate results to an infinite cutoff."""
+    # Why: The error is a power series in one over the cutoff. Sharp corners make its
+    # Why: second term large enough to decide the loss of weakly radiating modes.
+    powers = np.vander(1 / np.array(cutoffs, float), increasing=True)
+    return np.linalg.inv(powers)[0]
+
+
+def _power(flux, emitted):
+    """Return the Hermitian matrix of the power in emitted waves."""
+    return flux * emitted.conj().T @ emitted
+
+
+def _check_guidance(matrix, index, structure, beta, stacklevel):
+    """Warn if the coupling is too strong for a guide that is close to cutoff."""
+    cladding = max(m.epsilon.real for m in (structure.lower, structure.upper)) ** 0.5
+    room = beta * (1 - cladding / index)
+    shift = abs(np.linalg.eigvals(matrix)).max()
+    # Why: Repeated scattering diverges from a ratio of about 3. Real lasers have less
+    # Why: than 1.
+    if shift > 2 * room:
+        warnings.warn(
+            f"the holes shift the modes by {shift / room:.1f} times the distance of the "
+            "guided mode to its cutoff, so all results are unreliable. Use smaller "
+            "holes or a stronger guide",
+            stacklevel=stacklevel,
+        )
 
 
 def _tail(orders, cutoff: int) -> np.ndarray:

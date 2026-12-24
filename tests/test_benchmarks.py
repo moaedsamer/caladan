@@ -165,13 +165,13 @@ class ReadmeTests(unittest.TestCase):
             for row in rows("fan_2002/results.csv", source="caladan", setting="15")
             if float(row["radius"]) <= 0.15 and row["branch"][:3] in ("dou", "sin")
         ]
-        self.assertIn("within 0.004 up to r/a = 0.15", README)
-        self.assertLess(abs(column(small, "error_meep")).max(), 0.004)
-        self.assertIn("within 20% for r/a of 0.15 and 0.2", README)
-        for radius in ("0.15", "0.2"):
-            self.assertAlmostEqual(quality(radius), 1, delta=0.2)
-        worst = max(quality(radius) for radius in ("0.05", "0.1"))
-        self.assertIn(f"up to {worst:.1f} times too high", README)
+        self.assertIn("within 0.0006 up to r/a = 0.15", README)
+        self.assertLess(abs(column(small, "error_meep")).max(), 0.0006)
+        self.assertIn("within 1% up to r/a = 0.1", README)
+        for radius in ("0.05", "0.1"):
+            self.assertAlmostEqual(quality(radius), 1, delta=0.01)
+        low = [f"{1 - quality(radius):.0%}" for radius in ("0.15", "0.2")]
+        self.assertIn(f"{low[0]} and {low[1]} too low at 0.15 and 0.2", README)
 
     def test_rcwa(self):
         rcwa, ours = (
@@ -180,7 +180,8 @@ class ReadmeTests(unittest.TestCase):
         )
         ratio = rcwa / ours
         self.assertIn(
-            f"Caladan's Q is {ratio.min():.1f} to {ratio.max():.1f} times too low",
+            f"Caladan's Q is between {1 / ratio.min() - 1:.0%} too high and "
+            f"{ratio.max():.1f} times too low",
             README,
         )
         self.assertIn("change Q by about three times in both", README)

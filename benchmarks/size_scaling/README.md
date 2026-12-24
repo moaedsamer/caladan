@@ -25,5 +25,6 @@ At 16000 periods the solver gives 0.9981 to 0.9996 of the predicted surface loss
 
 - From 56 to 80 sections, edge losses change by up to 0.07% and surface losses by 0.03%. The exponents change by less than 0.0001.
 - The edge formula assumes that all four waves are equally strong at Γ. That is exact for the circle. For the triangle they carry 21% to 29% of the power each in mode A, and the formula still holds within 0.1%.
+- The paper's model scatters once, so the script passes `repeated=False`.
 - The paper gives its losses only in plots, so they are not compared one by one.
 - The paper's double-lattice cell is left out.
