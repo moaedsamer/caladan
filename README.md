@@ -78,9 +78,9 @@ python examples/design.py
 python examples/design.py --full --plot design.png
 ```
 
-The short run compares four designs. The full run compares 16 and checks quadrature, Fourier cutoff and grid convergence at the selected point. It took about 48 seconds on Linux with Python 3.14 and `OPENBLAS_NUM_THREADS=1`. Omit `--plot design.png` to run without matplotlib.
+The short run compares four designs. The full run compares 16 and checks quadrature, Fourier cutoff and grid convergence at the selected point. It took about a minute on Linux with Python 3.14 and `OPENBLAS_NUM_THREADS=1`. Omit `--plot design.png` to run without matplotlib.
 
-The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits. The indices are fixed and the model omits heating and fabrication errors. [Weak surface loss](benchmarks/rcwa/README.md#validity-range) can change the mode ranking, so verify the shortlist with a full-wave solver.
+The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits. The indices are fixed and the model omits heating and fabrication errors. [Errors in the surface loss](benchmarks/rcwa/README.md#validity-range) can change the mode ranking, so verify the shortlist with a full-wave solver.
 
 ![Wavelength, power loss, mode margin and beam width versus cavity size for four filling fractions](docs/images/design.png)
 
@@ -110,13 +110,13 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [Wenzel 2025](benchmarks/wenzel_2025) | Coupling matrices, threshold gain and current | Every matrix entry of two devices agrees within 2% of the largest one. Threshold gain agrees within 2% and current within 3%. |
 | [cwt3d](benchmarks/cwt3d) | Coupling matrices and cavity modes of an independent coupled-wave solver | All numbers agree within 10⁻⁶ for circles and right triangles. The page lists how the two projects differ. |
 | [Zhang 2026](benchmarks/size_scaling) | Loss against cavity size | Edge and surface losses follow the paper's L⁻³ and L⁻² laws, with the prefactors that the band curvature predicts. |
-| [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.004 up to r/a = 0.15. Radiative Q is within 20% for r/a of 0.15 and 0.2, and up to 2.1 times too high for smaller holes. |
+| [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.0006 up to r/a = 0.15. Radiative Q is within 1% up to r/a = 0.1, and 8% and 21% too low at 0.15 and 0.2. |
 | [Meep in 2D](benchmarks/meep_2d) | Edge loss of finite crystals without surface loss | The edge loss of mode A is within 4% and its envelope matches. That of C and D is up to 19% too low at the stronger contrast. |
-| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is 1.1 to 2.1 times too low. |
+| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is between 2% too high and 1.5 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
 | [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 
-Caladan is suited to low-contrast semiconductor PCSELs. Against RCWA for a typical laser, band-edge frequencies agree within 0.3%. The loss of strongly radiating modes is up to 40% too high for air holes and within 5% for holes with an index of 2.5 to 3. **The surface loss of weakly radiating modes can be wrong by more than ten times,** and that of a slab in air by a factor of two, so check these with a full-wave solver. See the [validity range](benchmarks/rcwa/README.md#validity-range).
+Caladan is suited to low-contrast semiconductor PCSELs. Against RCWA for a typical laser, band-edge frequencies agree within 0.2%. The loss of strongly radiating modes is up to 30% too high for air holes, 9% at a hole index of 2 and 5% at 2.5 to 3. That of the most weakly radiating mode agrees within 7% from an index of 2. **Guided TM modes are left out,** which can matter when one lies close to the laser mode, so check a final design with a full-wave solver. See the [validity range](benchmarks/rcwa/README.md#validity-range).
 
 ## Citation
 

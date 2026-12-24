@@ -71,9 +71,14 @@ def published(feature):
     )
 
 
+def solve(structure, **settings):
+    """Return the coupling with one scattering, which is the model of the paper."""
+    return cal.solve_coupling(structure, repeated=False, **settings)
+
+
 def coupling(feature, **settings):
     """Return the coupling matrix in 1/cm."""
-    return cal.solve_coupling(device(feature), **settings).total / 100
+    return solve(device(feature), **settings).total / 100
 
 
 def guide(feature):

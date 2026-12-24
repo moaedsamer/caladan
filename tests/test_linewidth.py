@@ -78,7 +78,7 @@ class LinewidthTests(unittest.TestCase):
     def setUpClass(cls):
         cls.guide = run.device("air", absorbing=True)
         cls.reference = cal.solve_bragg(cls.guide)
-        cls.mode = cal.solve_lasing(cal.solve_coupling(cls.guide), 300e-6).modes[0]
+        cls.mode = cal.solve_lasing(run.solve(cls.guide), 300e-6).modes[0]
 
     def solve(self, medium=WENZEL_2025, group_index=3.8):
         return cal.solve_linewidth(

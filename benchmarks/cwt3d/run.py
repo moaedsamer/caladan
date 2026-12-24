@@ -64,7 +64,9 @@ def caladan(hole, green):
     """Return the quantities and the value of each finite mode."""
     guide = device(hole)
     reference = cal.solve_bragg(guide)
-    terms = cal.solve_coupling(guide, cutoff=CUTOFF, reflections=green == "layered")
+    terms = cal.solve_coupling(
+        guide, cutoff=CUTOFF, reflections=green == "layered", repeated=False
+    )
     bands = cal.solve_periodic(terms, reference)
     modes = {}
     for band in bands[:2]:

@@ -16,7 +16,7 @@ class LightCurrentTests(unittest.TestCase):
     def setUpClass(cls):
         cls.guide = run.device("air", absorbing=True)
         cls.reference = cal.solve_bragg(cls.guide)
-        cls.mode = cal.solve_lasing(cal.solve_coupling(cls.guide), LENGTH).modes[0]
+        cls.mode = cal.solve_lasing(run.solve(cls.guide), LENGTH).modes[0]
 
     def solve(self, current, medium=WENZEL_2025, **options):
         return cal.solve_light_current(

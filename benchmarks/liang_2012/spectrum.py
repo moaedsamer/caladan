@@ -47,7 +47,10 @@ def isolated(points):
 def solve(case):
     shape, reflections, cutoff = case
     guide = structure(shape)
-    terms = cal.solve_coupling(guide, cutoff=cutoff, reflections=reflections)
+    # Why: The model of the thesis has one scattering only.
+    terms = cal.solve_coupling(
+        guide, cutoff=cutoff, reflections=reflections, repeated=False
+    )
     bands = cal.solve_periodic(terms, cal.solve_bragg(guide))
     found = bright(terms, bands, LENGTH, SECTIONS)
     values = [-found[label][0].value.imag for label in "CD"]

@@ -46,11 +46,13 @@ def caladan_modes(radius, cutoff):
         upper=air,
     )
     terms = cal.solve_coupling(guide, cutoff=cutoff)
-    modes = cal.solve_periodic(terms, cal.solve_bragg(guide))
+    reference = cal.solve_bragg(guide)
+    modes = cal.solve_periodic(terms, reference)
 
     def result(mode):
         loss = abs(mode.power_loss)
-        q = math.tau / a / loss if loss > 1e-9 else math.inf
+        # Why: Light is lost in time at the power loss times the group velocity.
+        q = mode.omega / c * reference.group_index / loss if loss > 1e-9 else math.inf
         return mode.omega * a / (math.tau * c), q
 
     if not radius:

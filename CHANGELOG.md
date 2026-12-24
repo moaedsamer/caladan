@@ -2,12 +2,25 @@
 
 ## Unreleased
 
+### Changed
+
+- **Losses and frequencies change:** `solve_coupling` now lets light scatter any number of times before it returns to the guided waves or leaves. With one scattering, the loss of weakly radiating modes could be wrong by a factor of ninety. It is now within 7% of RCWA for holes with an index of 2 or more. Pass `repeated=False` for the results of 0.1.0. `reflections=False` still means one scattering. ([#177](https://github.com/oakb1ack/caladan/issues/177))
+- The default of `solve_coupling` extrapolates from cutoffs of 10, 5 and 2, and takes about a second for air holes.
+- `check_convergence` checks cutoffs of 5, 10 and 20 by default.
+
 ### Added
 
 - Estimate device-to-device variation in threshold power loss, wavelength and mode margin with [`examples/fabrication/tolerances.py`](examples/fabrication/tolerances.py). ([#97](https://github.com/oakb1ack/caladan/issues/97))
 - Follow the modes of finite cavities through a design sweep with `track_finite_modes`. It reports the loss rank, missing modes and ambiguous matches. `examples/track_modes.py` shows two modes that exchange their loss order. ([#202](https://github.com/oakb1ack/caladan/issues/202))
 - Compute the far field through the lower surface with `solve_far_field(mode, surface="lower")`. The upper surface stays the default. `Coupling.lower_waves` holds the emitted amplitudes. ([#203](https://github.com/oakb1ack/caladan/issues/203))
+- Read polarization maps and collect light over a cone with `FarField.stokes`. ([#198](https://github.com/oakb1ack/caladan/issues/198))
 - Export the holes of a finite cavity to a GDSII file with `write_gds`. `Circle.outline` and `Ellipse.outline` take the number of points. ([#200](https://github.com/oakb1ack/caladan/issues/200))
+- `Coupling.repeated` holds what repeated scattering adds to the coupling matrix.
+- `solve_coupling` warns when large holes leave the guide so close to cutoff that repeated scattering diverges.
+
+### Fixed
+
+- `solve_lasing` no longer fails with "no counterpart on the coarse grid" for a mode that is resolved only on the finer grid.
 
 ## 0.1.0 - 2026-12-22
 

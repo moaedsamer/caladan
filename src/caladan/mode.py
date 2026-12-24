@@ -307,9 +307,15 @@ class _Guide:
     nodes: list[float]
     eps: list[float]
     ends: list[int]
+    magnetic: bool = False
 
     @classmethod
-    def build(cls, structure: Structure, wavenumber: Callable[[float], float]):
+    def build(
+        cls,
+        structure: Structure,
+        wavenumber: Callable[[float], float],
+        magnetic: bool = False,
+    ):
         layers = structure.layers
         values = structure._averages()
         if not all(cmath.isfinite(v) and v.real > 0 for v in values):
@@ -345,7 +351,7 @@ class _Guide:
                 nodes.append(start + layer.thickness * (j / count))
                 eps.append(film)
             ends.append(len(eps))
-        return cls(wavenumber, lower, upper, peak, nodes, eps, ends)
+        return cls(wavenumber, lower, upper, peak, nodes, eps, ends, magnetic)
 
     def matching(self, s: float, order: int):
         """Return one slope mismatch at s = (beta/k)^2 and its vector.
@@ -353,14 +359,18 @@ class _Guide:
         A zero eigenvalue enforces slope continuity at every node.
         """
         k = self.wavenumber(s)
-        diagonal = [math.sqrt(s - self.lower)]
+
+        def weight(e):
+            return 1 / e if self.magnetic else 1
+
+        diagonal = [weight(self.lower) * math.sqrt(s - self.lower)]
         off = []
         for i, e in enumerate(self.eps):
             y, dy = _basis(e - s, k * (self.nodes[i + 1] - self.nodes[i]))
-            diagonal[-1] += dy / y
-            diagonal.append(dy / y)
-            off.append(-1 / y)
-        diagonal[-1] += math.sqrt(s - self.upper)
+            diagonal[-1] += weight(e) * dy / y
+            diagonal.append(weight(e) * dy / y)
+            off.append(-weight(e) / y)
+        diagonal[-1] += weight(self.upper) * math.sqrt(s - self.upper)
         return eigh_tridiagonal(diagonal, off, select="i", select_range=(order, order))
 
     def matches(self) -> list[_Match]:

@@ -79,7 +79,9 @@ class HigherTests(unittest.TestCase):
                 upper=base.upper,
             )
             # Why: In the order (2, 0), Ex of Ry and Sy lies along G.
-            return cal.solve_coupling(guide, cutoff=2).orders[2, 0][2:, 2:]
+            return cal.solve_coupling(guide, cutoff=2, repeated=False).orders[2, 0][
+                2:, 2:
+            ]
 
         lossless = order(1)
         for eta in (0.005, -0.005):
@@ -90,7 +92,7 @@ class HigherTests(unittest.TestCase):
     def test_square_cutoff_convergence(self):
         matrices = []
         for d in (5, 10, 15):
-            result = cal.solve_coupling(triangle(), cutoff=d)
+            result = cal.solve_coupling(triangle(), cutoff=d, repeated=False)
             self.assertEqual(len(result.orders), (2 * d + 1) ** 2 - 5)
             matrices.append(result.higher)
         first, second = np.linalg.norm(np.diff(matrices, axis=0), axis=(1, 2))
@@ -113,7 +115,7 @@ class HigherTests(unittest.TestCase):
                 lower=base.lower,
                 upper=base.upper,
             )
-            terms = cal.solve_coupling(guide, cutoff=80)
+            terms = cal.solve_coupling(guide, cutoff=80, repeated=False)
             sums = {
                 n: sum(v for key, v in terms.orders.items() if max(map(abs, key)) <= n)
                 for n in (20, 40, 80)
@@ -123,7 +125,7 @@ class HigherTests(unittest.TestCase):
             with self.subTest(shape=shape):
                 # Why: The sum converges as one over the cutoff.
                 self.assertAlmostEqual(errors[0] / errors[1], 2, delta=0.1)
-                default = cal.solve_coupling(guide)
+                default = cal.solve_coupling(guide, repeated=False)
                 self.assertEqual(len(default.orders), 41**2 - 5)
                 np.testing.assert_allclose(
                     default.higher - default.tail, sums[20], atol=1e-9

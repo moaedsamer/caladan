@@ -21,7 +21,7 @@ LENGTHS = [int(r["length_um"]) for r in table(run.HERE / "figure7.csv")]
 
 def coupling(feature, matrix="caladan"):
     """Return the coupling of a device, or the printed matrix of the paper."""
-    computed = cal.solve_coupling(run.device(feature))
+    computed = run.solve(run.device(feature))
     if matrix == "caladan":
         return computed
     printed = 100 * run.published(feature)

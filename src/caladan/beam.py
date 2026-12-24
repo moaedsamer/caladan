@@ -12,6 +12,68 @@ from .finite import FiniteMode, _lengths
 
 
 @dataclass(frozen=True, slots=True, eq=False)
+class Stokes:
+    """Intensity and signed linear (s1, s2) and circular (s3) differences.
+
+    Add incoherent contributions in the same analyzer basis, on the same grid
+    and with the same power scale. Angles describe the polarized component.
+    """
+
+    s0: np.ndarray
+    s1: np.ndarray
+    s2: np.ndarray
+    s3: np.ndarray
+
+    def __post_init__(self):
+        if not (
+            np.shape(self.s0)
+            == np.shape(self.s1)
+            == np.shape(self.s2)
+            == np.shape(self.s3)
+        ):
+            raise ValueError("all four Stokes components must have the same shape")
+
+    def __add__(self, other):
+        if not isinstance(other, Stokes):
+            return NotImplemented
+        if np.shape(self.s0) != np.shape(other.s0):
+            raise ValueError("Stokes grids must have the same shape")
+        return Stokes(
+            self.s0 + other.s0,
+            self.s1 + other.s1,
+            self.s2 + other.s2,
+            self.s3 + other.s3,
+        )
+
+    @property
+    def degree(self) -> np.ndarray:
+        """Polarized fraction from zero to one, nan in the dark."""
+        polarized = np.hypot(np.hypot(self.s1, self.s2), self.s3)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.where(self.s0 > 0, np.minimum(polarized / self.s0, 1), np.nan)
+
+    @property
+    def orientation(self) -> np.ndarray:
+        """Major axis from u toward v in radians modulo pi, nan without linear light."""
+        # Why: Rotating a circular field can leave roundoff in the linear components.
+        linear = np.hypot(self.s1, self.s2)
+        return np.where(
+            linear > 32 * np.finfo(float).eps * self.s0,
+            np.arctan2(self.s2, self.s1) / 2,
+            np.nan,
+        )
+
+    @property
+    def ellipticity(self) -> np.ndarray:
+        """Signed angle in [-pi/4, pi/4] radians, nan without polarized light."""
+        return np.where(
+            self.degree > 32 * np.finfo(float).eps,
+            np.arctan2(self.s3, np.hypot(self.s1, self.s2)) / 2,
+            np.nan,
+        )
+
+
+@dataclass(frozen=True, slots=True, eq=False)
 class FarField:
     """Complex Ex, Ey and Ez on a grid of deflection angles in radians.
 
@@ -74,6 +136,40 @@ class FarField:
         if half_angle is None:
             rows = trapezoid(self.radiant_intensity() * self._solid(), self.theta_x)
             return float(trapezoid(rows, self.theta_y))
+        return self._cone(self.radiant_intensity(), half_angle)
+
+    def stokes(self, half_angle: float | None = None) -> Stokes:
+        """Return polarization maps or collect a cone of half_angle radians.
+
+        At normal incidence the analyzer axes u, v are +x, +y above and +x, -y
+        below. Rotate them by the shortest rotation taking the outward normal
+        onto each ray. Looking toward the source with u right and v up, positive
+        s3 rotates counterclockwise with time (u + i v for exp(-i omega t)).
+        s1 compares u with v and s2 compares +45 with -45 degrees.
+
+        On the map s0 equals intensity. For a cone, undo the ray rotations into
+        the common analyzer frame and integrate incoherently over solid angle.
+        Then s0 equals power_fraction(half_angle), and all four values are nan
+        if the power scale is unknown. For example, beam.stokes(0.1).degree
+        gives the polarized fraction collected within 0.1 radians.
+        """
+        sign = 1 if self.surface == "upper" else -1
+        tx, ty = np.tan(self.theta_x), np.tan(self.theta_y)[:, None]
+        # Why: For a transverse field the inverse rotation subtracts the transverse
+        # Why: ray direction times the normal field divided by 1 + cos(theta).
+        correction = sign * self.z / (1 + np.sqrt(1 + tx**2 + ty**2))
+        u = self.x - tx * correction
+        v = sign * (self.y - ty * correction)
+        cross = 2 * u.conj() * v
+        values = (self.intensity, abs(u) ** 2 - abs(v) ** 2, cross.real, cross.imag)
+        if half_angle is None:
+            return Stokes(*values)
+        self._check_steps()
+        return Stokes(
+            *(np.asarray(self._cone(self.peak * value, half_angle)) for value in values)
+        )
+
+    def _cone(self, density, half_angle):
         edges = (*self.theta_x[[0, -1]], *self.theta_y[[0, -1]])
         if not 0 < half_angle <= min(-edges[0], edges[1], -edges[2], edges[3]):
             raise ValueError("half_angle must be positive and inside the angle window")
@@ -86,8 +182,13 @@ class FarField:
         )
         a, around = math.pi / 2 * a[:, None], math.pi / 2 * around
         tx, ty = reach * np.cos(a) * b, reach * np.sin(a)
+        # Why: A narrow cone can be resolved by fewer than four samples per axis.
         surface = RectBivariateSpline(
-            self.theta_y, self.theta_x, self.radiant_intensity()
+            self.theta_y,
+            self.theta_x,
+            density,
+            kx=min(3, len(self.theta_y) - 1),
+            ky=min(3, len(self.theta_x) - 1),
         )
         values = surface.ev(np.arctan(ty), np.arctan(tx)) / (1 + tx**2 + ty**2) ** 1.5
         rows = (reach * np.cos(a)) ** 2 * values

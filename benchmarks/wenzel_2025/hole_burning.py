@@ -28,7 +28,7 @@ def limit(length, sections=28):
     return cal.solve_mode_limit(
         device,
         cal.solve_bragg(device),
-        cal.solve_coupling(device),
+        run.solve(device),
         length * 1e-6,
         WENZEL_2025,
         np.full((1, 1), LARGEST),

@@ -2,7 +2,7 @@
 
 from importlib.metadata import version as _version
 
-from .beam import FarField, solve_far_field
+from .beam import FarField, Stokes, solve_far_field
 from .burning import (
     ModeLimit,
     OperatingPoint,
@@ -75,6 +75,7 @@ __all__ = [
     "Polygon",
     "RightIsoscelesTriangle",
     "StackResponse",
+    "Stokes",
     "Structure",
     "Study",
     "TEMode",
