@@ -103,6 +103,22 @@ class MatchingTests(unittest.TestCase):
             np.testing.assert_allclose(track.overlaps[1:], 1)
             self.assertFalse(any(track.ambiguous))
 
+    def test_degenerate_pair_loses_one_direction(self):
+        a, b, c = synthetic([wave(1, 1), wave(1, 2), wave(2, 1)], [1] * 3, [5] * 3)
+        mixed = 0.1 * b.fields + math.sqrt(0.99) * c.fields
+        for angle in (0, math.pi / 4):
+            x, y = math.cos(angle), math.sin(angle)
+            pair = [
+                replace(a, fields=x * a.fields + y * mixed),
+                replace(b, fields=x * mixed - y * a.fields),
+            ]
+            tracks = cal.track_finite_modes([[a, b], pair, [a, b]])
+            # Why: Only one direction survives. No basis identifies which member it is.
+            self.assertEqual(
+                ranks(tracks),
+                [(0, None, 0), (1, None, 1), (None, 0, None), (None, 1, None)],
+            )
+
     def test_ambiguous_and_lost_matches(self):
         a, b, _ = self.modes
         for share, missing in ((0.6, False), (0.4, True)):

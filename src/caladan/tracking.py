@@ -18,7 +18,10 @@ class FiniteTrack:
     modes holds None where the mode is missing. ranks gives its place in the order of
     loss among the resolved modes of that point, and 0 is the lasing mode. overlaps is
     the share of its power that lies in the field where the mode was last seen, from 0
-    to 1. rivals is the largest share between either of the two fields and a mode
+    to 1. For degenerate groups this is the smallest squared singular value of the
+    overlap matrix between orthonormal bases, shared by all members. It measures
+    the least power retained by any direction in the smaller space. rivals is the
+    largest share between either of the two fields and a mode
     outside the match. Both are nan where the mode is missing or first appears.
     """
 
@@ -55,7 +58,8 @@ def track_finite_modes(
     too much. Request more modes than you need and use smaller steps to find out.
 
     Degenerate modes are matched as a subspace, and their members are returned as they
-    are. Which of them continues which track is arbitrary.
+    are. Which of them continues which track is arbitrary. If any direction in the
+    smaller space retains less than half its power, the group match is rejected.
     """
     points = [
         sorted((m for m in modes if m.resolved), key=lambda m: m.power_loss)
@@ -120,8 +124,10 @@ def _match(before, old, after, new) -> dict[int, tuple[int, float, float]]:
         for columns, q in zip(new, bases[1], strict=True):
             block = np.ix_(rows, columns)
             # Why: One mode inside the space of a pair keeps its whole power there.
-            power = np.linalg.norm(p.conj().T @ q) ** 2
-            shares[block] = min(power / min(len(rows), len(columns)), 1)
+            # Why: Averaging can hide the loss of a whole direction in a pair.
+            overlap = p.conj().T @ q
+            weakest = np.linalg.svd(overlap, compute_uv=False)[-1]
+            shares[block] = min(weakest**2, 1)
             single[block] = [
                 [abs(np.vdot(before[i], after[j])) ** 2 for j in columns] for i in rows
             ]
