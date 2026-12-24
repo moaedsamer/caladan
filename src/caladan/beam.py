@@ -15,10 +15,12 @@ from .finite import FiniteMode, _lengths
 class FarField:
     """Complex Ex, Ey and Ez on a grid of deflection angles in radians.
 
-    The angles are those of the ray in the xz and yz planes, so its direction is
-    along (tan theta_x, tan theta_y, 1). The components use [theta_y, theta_x]
-    indexing. They share one real scale that makes the largest total intensity on
-    the sampled grid equal to one. resolution is the diffraction limit
+    surface is "upper" or "lower". The angles are those of the ray in the xz and yz
+    planes, so its direction is along (tan theta_x, tan theta_y, 1) above the device
+    and (tan theta_x, tan theta_y, -1) below it. The axes are those of the structure on
+    both sides. Someone who looks up at the lower surface sees one of them reversed.
+    The components use [theta_y, theta_x] indexing. They share one real scale that
+    makes the largest total intensity on the sampled grid equal to one. resolution is the diffraction limit
     wavelength / length of the cavity along x and y. peak is the power per steradian
     where the intensity is one, as a fraction of all the power the mode loses
     through its edges, both surfaces and net absorption. It is nan without surface
@@ -36,6 +38,7 @@ class FarField:
     peak: float
     spread: tuple[float, float]
     covariance: tuple[float, float]
+    surface: str = "upper"
 
     @property
     def intensity(self) -> np.ndarray:
@@ -43,26 +46,27 @@ class FarField:
         return abs(self.x) ** 2 + abs(self.y) ** 2 + abs(self.z) ** 2
 
     def radiant_intensity(self, power: float = 1) -> np.ndarray:
-        """Upward power per steradian of a mode that loses power in total.
+        """Power per steradian through the surface of a mode that loses power in total.
 
         The result has the unit of power per steradian. Modes at different
         frequencies do not interfere, so add their results on the same angles.
         The surface reflects as at normal incidence, and refraction by claddings
-        between the emitter and the air is not included.
+        between the emitter and the air is not included. The power is that which
+        enters the outer medium, before any reflection where that medium ends.
         """
         if not (math.isfinite(power) and power >= 0):
             raise ValueError("power must be finite and nonnegative")
         return power * self.peak * self.intensity
 
     def power_fraction(self, half_angle: float | None = None) -> float:
-        """Share of the mode's lost power that goes up through the angle window.
+        """Share of the mode's lost power that leaves through the angle window.
 
         half_angle limits it to a cone around the surface normal, in radians.
-        Without a cone it approaches the share of upward_loss as the window
-        grows. The side lobes of the aperture leave a tail that falls as
-        one over the width of the window. The automatic angles miss up to 3% for
-        modes A to C of the Liang 2012 cavities, and more if the beam is wider. The
-        limit does not hold for cavities only a few wavelengths wide.
+        Without a cone it approaches the share of upward_loss, or downward_loss for
+        the lower surface, as the window grows. The side lobes of the aperture leave a
+        tail that falls as one over the width of the window. The automatic angles miss
+        up to 3% for modes A to C of the Liang 2012 cavities, and more if the beam is
+        wider. The limit does not hold for cavities only a few wavelengths wide.
 
         The angles must be increasing, with steps of at most a quarter of resolution.
         """
@@ -221,31 +225,41 @@ def _grid(near, resolution):
     return [np.linspace(-limit, limit, 2 * n + 1) for n in steps]
 
 
-def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
+def solve_far_field(
+    mode: FiniteMode, theta_x=None, theta_y=None, *, surface: str = "upper"
+) -> FarField:
     """Transform the emitted field of a mode over its aperture.
 
-    The emitted wave amplitudes come from the coupling stored on the mode.
+    The emitted wave amplitudes come from the coupling stored on the mode. surface is
+    "upper" or "lower". Raise ValueError if the mode emits nothing through it.
 
-    The angles are measured from the surface normal in the xz and yz planes, and
-    the formula holds up to grazing angles. The emitted field is constant over
-    each cell of the finite solution. The stack reflects as at normal incidence.
+    The angles are measured in air from the outward normal of that surface, in the xz
+    and yz planes. They are positive toward +x and +y on both sides, and the formula
+    holds up to grazing angles. The emitted field is constant over each cell of the
+    finite solution. The stack reflects as at normal incidence.
 
     Omitted angles are chosen from the cavity size and wavelength, with steps of
     an eighth of the diffraction limit.
     """
+    if surface not in ("upper", "lower"):
+        raise ValueError('surface must be "upper" or "lower"')
     coefficients = mode.coupling
+    upper = surface == "upper"
+    waves = coefficients.waves if upper else coefficients.lower_waves
+    side_loss = mode.upward_loss if upper else mode.downward_loss
     sides = _lengths(mode.length)
-    if coefficients.waves is None or coefficients.wavenumber is None:
+    if waves is None or coefficients.wavenumber is None:
         raise ValueError("mode.coupling lacks emitted waves; use solve_coupling")
     dx, dy = mode._cell
     ny, nx = mode.fields.shape[-2:]
-    near = np.tensordot(coefficients.waves, mode.fields, axes=1)
+    near = np.tensordot(waves, mode.fields, axes=1)
     x, y = (math.tau / (coefficients.wavenumber * side) for side in sides)
     resolution = x, y
     automatic = _grid(near, resolution)
     theta_x = automatic[0] if theta_x is None else _angles(theta_x, "theta_x")
     theta_y = automatic[1] if theta_y is None else _angles(theta_y, "theta_y")
     tx, ty = np.tan(theta_x), np.tan(theta_y)
+    rise = 1 if upper else -1
     fields = np.empty((3, len(ty), len(tx)), complex)
     for i, slope in enumerate(ty):
         cosine = 1 / np.sqrt(1 + tx**2 + slope**2)
@@ -255,15 +269,19 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
         # Reference: Jackson, Classical Electrodynamics, Eq. 10.109. At small angles
         # Reference: this is Eq. 4.24 of the Liang 2012 thesis for exp(-i omega t).
         fields[:2, i] = cosine * np.sum((ay @ near) * ax, axis=2)
-        fields[2, i] = -(tx * fields[0, i] + slope * fields[1, i])
+        # Why: The field is transverse to the ray, which points down below the device.
+        fields[2, i] = -rise * (tx * fields[0, i] + slope * fields[1, i])
     peak = math.sqrt(np.max(np.sum(abs(fields) ** 2, axis=0)))
     if not math.isfinite(peak) or peak == 0:
-        raise ValueError("mode emits no finite field at the sampled angles")
+        raise ValueError(
+            f"mode emits no finite field through the {surface} surface at the sampled "
+            "angles"
+        )
     # Why: Parseval's theorem shares the power out over k^2 / 4 pi^2 times the solid
     # Why: angle.
     emitted = np.sum(abs(near) ** 2) * dx * dy
     density = (peak * coefficients.wavenumber / math.tau) ** 2 / emitted
-    share = mode.upward_loss / mode._lost if mode.surface_loss > 0 else math.nan
+    share = side_loss / mode._lost if mode.surface_loss > 0 else math.nan
     power = np.sum(abs(near) ** 2, axis=0)
     spread, covariance = [], []
     for profile, field, limit in (
@@ -292,4 +310,5 @@ def solve_far_field(mode: FiniteMode, theta_x=None, theta_y=None) -> FarField:
         density * share,
         (spread[0], spread[1]),
         (covariance[0], covariance[1]),
+        surface,
     )
