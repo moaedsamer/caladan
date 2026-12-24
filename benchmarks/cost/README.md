@@ -29,12 +29,13 @@ with hardware and machine load and have no CI pass limit.
   lowest frequency periodic mode's (δ − iα)L with amplitude loss α. The CSV
   reports **power loss** in inverse metres. Zero sections and count mark assembly.
 - The finite solver uses seed 0 and eigensolver tolerance 1e-11, with a 1e-3
-  preliminary search for repeated roots. Only the nearest mode is compared
+  preliminary search for repeated roots. Compare the nearest mode from the last timed call
   across requested counts. It must be resolved and have squared normalized
   field overlap above 0.99 with the 48-section solution on the solver's common
-  14 × 14 grid. For assembly, compare the four periodic amplitudes against
-  cutoff 10 and order 16 within each scattering model. This checks mode
-  identity, not loss accuracy.
+  14 × 14 grid. For the last timed assembly, compare the four periodic amplitudes against
+  cutoff 10 and order 16 within each scattering model. The squared overlap
+  between the two scattering models' reference modes must also exceed 0.99.
+  This checks mode identity. Convergence of the loss requires separate study.
 
 ## Choosing a refinement
 
