@@ -19,7 +19,8 @@ from .stack import _Stack
 class Coupling:
     """Complex matrices in inverse metres ordered Rx, Sx, Ry, Sy.
 
-    waves maps those amplitudes to the emitted Ex, Ey just above the whole stack.
+    waves maps those amplitudes to the emitted Ex, Ey just above the whole stack, and
+    lower_waves to those just below it, along the same axes.
     wavenumber is the emitted vacuum wavenumber and beta the Bragg wavenumber
     2π/a, both in rad/m. tail estimates the higher orders beyond those in orders.
     absorption is the amplitude attenuation of all four waves from the average
@@ -41,6 +42,7 @@ class Coupling:
     absorption: float = 0.0
     upward: np.ndarray | None = None
     downward: np.ndarray | None = None
+    lower_waves: np.ndarray | None = None
 
     @property
     def higher(self) -> np.ndarray:
@@ -173,8 +175,8 @@ def solve_coupling(
     Radiation includes the light that surfaces, mirrors and other layers reflect
     back into the patterned films. reflections=False computes it as if a single film
     continued without end above and below, as in Liang's papers, and warns if the
-    rest of the stack reflects more than 2% of the power on either side. waves
-    then holds the field at the upper face of the film.
+    rest of the stack reflects more than 2% of the power on either side. waves and
+    lower_waves then hold the field at the upper and lower face of the film.
 
     mode selects a guided mode as in solve_bragg. Pass the same value to both.
     """
@@ -275,6 +277,7 @@ def solve_coupling(
         ref.absorption_loss / 2,
         upward,
         downward,
+        lower_waves,
     )
 
 
