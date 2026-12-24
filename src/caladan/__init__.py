@@ -13,6 +13,7 @@ from .carriers import CarrierMap, GainMedium, solve_carriers
 from .convergence import Convergence, Estimate, Study, check_convergence
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
+from .gds import write_gds
 from .geometry import (
     Circle,
     Ellipse,
@@ -43,6 +44,7 @@ from .mode import (
 from .output import LightCurrent, Linewidth, solve_light_current, solve_linewidth
 from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
+from .tracking import FiniteTrack, track_finite_modes
 
 __version__ = _version("caladan")
 
@@ -58,6 +60,7 @@ __all__ = [
     "EquilateralTriangle",
     "FarField",
     "FiniteMode",
+    "FiniteTrack",
     "GainMedium",
     "Incidence",
     "Lattice",
@@ -97,5 +100,7 @@ __all__ = [
     "solve_te",
     "solve_te_modes",
     "solve_threshold_gain",
+    "track_finite_modes",
     "track_modes",
+    "write_gds",
 ]

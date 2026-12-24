@@ -17,6 +17,7 @@ Caladan is a Python library for modeling photonic crystal surface-emitting laser
 - Far fields through either surface with polarization, divergence and beam quality
 - Threshold gain, output power and linewidth
 - Carrier diffusion, spatial hole burning and the current where a second mode lases
+- GDSII layouts of finite cavities
 
 Time-dependent lasing is planned.
 
