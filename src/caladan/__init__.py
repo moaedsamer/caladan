@@ -44,6 +44,7 @@ from .mode import (
 from .output import LightCurrent, Linewidth, solve_light_current, solve_linewidth
 from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
+from .storage import SavedResults, load_results, save_results
 from .tracking import FiniteTrack, track_finite_modes
 
 __version__ = _version("caladan")
@@ -74,6 +75,7 @@ __all__ = [
     "PeriodicMode",
     "Polygon",
     "RightIsoscelesTriangle",
+    "SavedResults",
     "StackResponse",
     "Stokes",
     "Structure",
@@ -83,6 +85,8 @@ __all__ = [
     "algaas_index",
     "check_convergence",
     "liang_indices",
+    "load_results",
+    "save_results",
     "solve_bragg",
     "solve_carriers",
     "solve_coupling",
