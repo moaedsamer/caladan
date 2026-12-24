@@ -91,6 +91,7 @@ The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits
 - `solve_finite` also finds modes that vary too fast for the model, and they can have the lowest loss. `mode.resolved` tells them apart, and `solve_lasing` leaves them out.
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
 - For dispersive materials, define a function `device(wavelength)` that builds the same geometry with indices at that vacuum wavelength. Use `stack, ref = cal.solve_dispersive_bragg(device, (950e-9, 1050e-9))` with bounds inside your data. Pass `cal.solve_coupling(stack, mode=ref.order)` and `ref` to `solve_periodic` so the frequency shift includes material dispersion.
+- `solve_sensitivities(device, x, modes, step=dx)` gives the change of frequency, wavelength and power loss of each mode with a design parameter x, for any function `device(x)` that builds the structure.
 - Results can be pickled. Those that hold arrays compare by identity. Compare their arrays with NumPy.
 
 ## Wavelength-dependent indices
