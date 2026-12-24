@@ -169,9 +169,9 @@ class Circle:
     def _overlaps(self, u: Vector, v: Vector) -> bool:
         return 2 * self.radius > math.hypot(*u)
 
-    def outline(self) -> np.ndarray:
+    def outline(self, points: int = 360) -> np.ndarray:
         """Points along the boundary in metres, in order, as rows of x and y."""
-        return self.radius * _unit_circle() + self.center
+        return self.radius * _unit_circle(points) + self.center
 
     def _integral(self, gx: float, gy: float) -> float:
         x = self.radius * math.hypot(gx, gy)
@@ -213,10 +213,10 @@ class Ellipse:
         # Why: Rounding must not reject ellipses that only touch.
         return math.hypot(*Lattice(*scaled)._reduced_basis()[0]) < 2 - 1e-12
 
-    def outline(self) -> np.ndarray:
+    def outline(self, points: int = 360) -> np.ndarray:
         """Points along the boundary in metres, in order, as rows of x and y."""
         c, s = math.cos(self.angle), math.sin(self.angle)
-        x, y = (_unit_circle() * (self.radius_x, self.radius_y)).T
+        x, y = (_unit_circle(points) * (self.radius_x, self.radius_y)).T
         return np.column_stack([c * x - s * y, s * x + c * y]) + self.center
 
     def _integral(self, gx: float, gy: float) -> float:
@@ -459,8 +459,9 @@ class RightIsoscelesTriangle(_Triangle):
 Hole = Circle | Ellipse | EquilateralTriangle | RightIsoscelesTriangle | Polygon
 
 
-def _unit_circle() -> np.ndarray:
-    angles = math.tau * np.arange(360) / 360
+def _unit_circle(points: int) -> np.ndarray:
+    points = _integer(points, "points", 3)
+    angles = math.tau * np.arange(points) / points
     return np.column_stack([np.cos(angles), np.sin(angles)])
 
 

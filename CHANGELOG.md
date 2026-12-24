@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Export the holes of a finite cavity to a GDSII file with `write_gds`. `Circle.outline` and `Ellipse.outline` take the number of points. ([#200](https://github.com/oakb1ack/caladan/issues/200))
+
 ## 0.1.0 - 2026-12-22
 
 ### Added

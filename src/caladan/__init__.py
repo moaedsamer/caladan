@@ -13,6 +13,7 @@ from .carriers import CarrierMap, GainMedium, solve_carriers
 from .convergence import Convergence, Estimate, Study, check_convergence
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
+from .gds import write_gds
 from .geometry import (
     Circle,
     Ellipse,
@@ -97,4 +98,5 @@ __all__ = [
     "solve_te_modes",
     "solve_threshold_gain",
     "track_modes",
+    "write_gds",
 ]
