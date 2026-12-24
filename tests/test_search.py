@@ -1,6 +1,15 @@
 import unittest
 
-from examples.optimization.search import Design, choose, evaluate, feasible
+import numpy as np
+
+from examples.optimization.search import (
+    Design,
+    choose,
+    evaluate,
+    excess,
+    feasible,
+    gain,
+)
 
 
 class SearchTests(unittest.TestCase):
@@ -13,16 +22,24 @@ class SearchTests(unittest.TestCase):
             grid._replace(surface=86),
         ):
             self.assertFalse(feasible(row))
-        tied = grid._replace(margin=37)
-        better = grid._replace(margin=38)
-        self.assertIs(choose((grid, 1), [(tied, 1)]), grid)
-        self.assertIs(
-            choose((grid, 1), [(better, 1), (better._replace(side=200, margin=50), 1)]),
-            better,
-        )
+            self.assertAlmostEqual(excess(row), 1)
+        # Why: The cutoff lowers both margins by 10, which leaves their difference.
+        steps = [grid, grid, grid._replace(margin=25)]
+
+        def raised(*gains, **changes):
+            return [
+                row._replace(margin=row.margin + extra, **changes)
+                for row, extra in zip(steps, gains, strict=True)
+            ]
+
+        better = raised(2, 1.8, 1.5)
+        np.testing.assert_allclose(gain(better, steps), (2, 1.3))
+        self.assertIs(choose(steps, [better, None]), better[0])
+        self.assertIs(choose(steps, [raised(2, 2, 0)]), grid)
+        self.assertIs(choose(steps, [raised(9, 9, 9, side=200)]), grid)
 
     def test_grid_candidate(self):
-        row = evaluate((190, 90))
+        row = evaluate((170, 90))
         self.assertTrue(feasible(row))
         self.assertTrue(all(m.resolved for m in row.modes))
         self.assertAlmostEqual(

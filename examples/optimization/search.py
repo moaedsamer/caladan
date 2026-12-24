@@ -30,7 +30,7 @@ class Design(NamedTuple):
 
 
 @cache
-def evaluate(point, cutoff=10, sections=32):
+def evaluate(point, cutoff=None, sections=32):
     """Triangle side and film thickness in nm, power losses in inverse cm."""
     side, depth = point
     base = structure("ET")
@@ -54,25 +54,30 @@ def evaluate(point, cutoff=10, sections=32):
     )
 
 
-def printable(side):
-    return min(math.sqrt(3) * side / 2, 295 - side) >= 100
+def shortage(side):
+    """Missing nm to 100 nm of triangle altitude and clearance to the next hole."""
+    return max(0, 100 - min(math.sqrt(3) * side / 2, 295 - side))
 
 
-def feasible(row):
-    """Require 100 nm triangle altitude and clearance to the next cell's hole."""
-    if row is None:
-        return False
-    return (
-        printable(row.side) and 992 <= row.wavelength <= 996 and 40 <= row.surface <= 85
+def excess(row):
+    """Return how far a design misses its limits, 0 if it meets them all."""
+    limits = ((row.wavelength, 992, 996), (row.surface, 40, 85))
+    return shortage(row.side) + sum(
+        max(0, low - x, x - high) for x, low, high in limits
     )
 
 
+def feasible(row):
+    return row is not None and excess(row) == 0
+
+
 def objective(point):
+    """Return minus the margin, or a penalty that falls towards the limits."""
     point = tuple(round(float(x)) for x in point)
-    if not printable(point[0]):
-        return 1e3
+    if shortage(point[0]):
+        return 2e3 + shortage(point[0])
     row = evaluate(point)
-    return -row.margin if feasible(row) else 1e3
+    return -row.margin if feasible(row) else 1e3 + excess(row)
 
 
 def search(start):
@@ -84,7 +89,7 @@ def search(start):
         bounds=((160, 200), (90, 150)),
         options={"initial_simplex": [start, (x + 5, y), (x, y + 8)], "xatol": 0.5},
     )
-    if not result.success or result.fun > 0:
+    if not result.success:
         raise RuntimeError(result.message)
     return evaluate(tuple(round(float(x)) for x in result.x))
 
@@ -100,34 +105,38 @@ def show(name, row):
 
 
 def refine(row):
-    """Estimate margin uncertainty from separate cutoff and mesh changes."""
-    point = row[:2]
-    higher = evaluate(point, 20, 32)
-    fine = evaluate(point, 20, 44)
-    final = evaluate(point, None, 44)
-    steps = (row, higher, fine, final)
+    """Solve a design on a finer grid, and there with a plain cutoff of 20."""
+    final = evaluate(row[:2], sections=44)
+    plain = evaluate(row[:2], cutoff=20, sections=44)
+    steps = (final, row, plain)
     tracks = cal.track_finite_modes([r.modes for r in steps])
     if len(tracks) != 2 or any(any(t.ambiguous) for t in tracks):
-        warnings.warn(f"Mode identity uncertain at {point}", stacklevel=2)
-        return None, math.inf
-    error = (
-        final.grid_error
-        + abs(final.margin - fine.margin)
-        + abs(fine.margin - higher.margin)
-    )
-    return final, error
+        warnings.warn(f"Mode identity uncertain at {row[:2]}", stacklevel=2)
+        return None
+    return steps
+
+
+def gain(steps, grid):
+    """Return the extra margin over the grid design and its numerical error.
+
+    Both designs shift alike with the cutoff, so the error is the change of their
+    difference with the grid and with the cutoff, plus the grid errors.
+    """
+    final, *others = (a.margin - b.margin for a, b in zip(steps, grid, strict=True))
+    error = steps[0].grid_error + grid[0].grid_error
+    return final, error + sum(abs(final - other) for other in others)
 
 
 def choose(grid, candidates):
-    """Prefer the grid unless the gain exceeds both estimated errors combined."""
-    best, error = grid
-    if not feasible(best):
+    """Prefer the grid design unless another gains more than the numerical error."""
+    if grid is None or not feasible(grid[0]):
         raise ValueError("Grid winner misses a refined constraint")
-    valid = [pair for pair in candidates if feasible(pair[0])]
-    for row, uncertainty in sorted(valid, key=lambda pair: -pair[0].margin):
-        if row.margin - best.margin > error + uncertainty:
-            return row
-    return best
+    valid = [steps for steps in candidates if steps and feasible(steps[0])]
+    for steps in sorted(valid, key=lambda steps: -steps[0].margin):
+        extra, error = gain(steps, grid)
+        if extra > error:
+            return steps[0]
+    return grid[0]
 
 
 def main():
@@ -135,7 +144,7 @@ def main():
     starts = ((175, 100), (185, 120), (180, 140))
     with ProcessPoolExecutor(4) as pool:
         searches = [pool.submit(search, start) for start in starts]
-        points = product(filter(printable, range(160, 201, 10)), range(90, 151, 15))
+        points = product(range(160, 191, 10), range(90, 151, 15))
         grid = max(
             filter(feasible, pool.map(evaluate, points)), key=lambda row: row.margin
         )
@@ -144,11 +153,14 @@ def main():
         for start, job in zip(starts, searches, strict=True):
             row = job.result()
             show(str(start), row)
-            winners[row[:2]] = row
-        print(f"{len(winners)} distinct designs from {len(starts)} starts")
+            if feasible(row):
+                winners[row[:2]] = row
+        print(f"{len(winners)} distinct feasible designs from {len(starts)} starts")
         checked = list(pool.map(refine, [grid, *winners.values()]))
-        for row, error in checked:
-            show(f"refined +/-{error:.2f}", row)
+        for steps in checked:
+            show("refined", steps and steps[0])
+            if steps and checked[0]:
+                print("    gain {:.2f} +/- {:.2f}".format(*gain(steps, checked[0])))
         selected = choose(checked[0], checked[1:])
         show("selected", selected)
         side, depth = selected[:2]
