@@ -116,10 +116,14 @@ class ReaderTests(unittest.TestCase):
         found = self.points(structure(holes), (6 * A, 4 * A), origin=tuple(origin))
         self.assertEqual(len(found), 2 * 6 * 4)
         steps = [(i, j) for i in range(-3, 3) for j in range(-2, 2)]
-        for hole in holes:
+        # Why: The pentagon is a rectangle plus a right triangle.
+        areas = [120**2 / 2, 70 * 30 + 30 * 60 / 2]
+        for hole, area in zip(holes, areas, strict=True):
             outline = hole.outline()
             same = [p for p in found if len(p) == len(outline)]
             self.assertEqual(len(same), len(steps))
+            for polygon in same:
+                self.assertAlmostEqual(shoelace(polygon) * 1e18, area)
             for i, j in steps:
                 expected = outline + origin + np.array([i, j]) * A
                 # Why: Rounding moves the cell and the vertex by half a unit each.
@@ -166,6 +170,16 @@ class ReaderTests(unittest.TestCase):
         # Why: The centers lie at half periods along x and whole ones along y.
         self.assertEqual(len(whole), 4 * 3)
         self.assertTrue(all(inside(sides, p) for p in whole))
+
+    def test_whole_holes_fit_after_rounding(self):
+        device = structure(cal.Circle(80.6e-9, AIR))
+        with self.assertRaisesRegex(ValueError, "no hole"):
+            self.points(device, 161.5e-9, boundary="holes")
+        sides = (2 * A + 162.2e-9, 163e-9)
+        origin = np.array([-0.49e-9, 0])
+        points = self.points(device, sides, origin=tuple(origin), boundary="holes")
+        self.assertEqual(len(points), 2)
+        self.assertTrue(all(inside(sides, p - origin) for p in points))
 
     def test_lattices_that_do_not_fit_the_grid(self):
         hole = cal.Circle(60e-9, AIR)

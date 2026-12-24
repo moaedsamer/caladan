@@ -48,8 +48,8 @@ def write_gds(
 
     boundary "cells" keeps every hole of each cell whose origin lies in the rectangle,
     including its left and lower side. Such holes can reach past the edge. "holes"
-    keeps each hole that lies in the rectangle as a whole, so cells at the edge can be
-    incomplete.
+    keeps only polygons that fit entirely inside the rectangle both before and
+    after rounding, so cells at the edge can be incomplete.
 
     The polygons are the holes and nothing marks the cavity itself. Exposing them
     opens the holes in a positive resist. Reverse the polarity for a negative one.
@@ -80,22 +80,30 @@ def write_gds(
     outlines = [_outline(hole, segments) for hole in holes]
     groups = [outlines] if boundary == "cells" else [[p] for p in outlines]
     half = np.array(sides) / 2
+    corner, pitch = _placement(structure.lattice, origin, unit)
     cells, references, count = [], [], 0
     for number, group in enumerate(groups):
         if boundary == "cells":
             low, high = -half, half
         else:
             low, high = -half - group[0].min(axis=0), half - group[0].max(axis=0)
-        runs = _runs(structure.lattice, low, high, half_open=boundary == "cells")
+        polygons = [_round(points, unit) for points in group]
+        limits = None
+        if boundary == "holes":
+            # Why: Both the polygon and the cell origin snap to the database grid.
+            # Why: Bound the integer cell coordinates that keep every vertex inside.
+            left = np.ceil((origin - half) / unit - 1e-7) - polygons[0].min(axis=0)
+            right = np.floor((origin + half) / unit + 1e-7) - polygons[0].max(axis=0)
+            limits = left, right
+        runs = _runs(structure.lattice, low, high, corner, limits)
         found = len(group) * sum(run.columns * run.rows for run in runs)
         if not found:
             continue
         count += found
         name = f"CELL{number}"
-        polygons = [_round(points, unit) for points in group]
         cells.append(_cell(name, [_boundary(p, layer, datatype) for p in polygons]))
         for run in runs:
-            references += _references(name, run, structure.lattice, origin, unit)
+            references += _references(name, run, corner, pitch)
     if not count:
         raise ValueError("no hole fits in the cavity")
     data = [
@@ -144,17 +152,23 @@ class _Run:
     rows: int
 
 
-def _runs(lattice, low, high, half_open) -> list[_Run]:
+def _runs(lattice, low, high, corner, limits) -> list[_Run]:
     """Cover the lattice points in a rectangle with blocks."""
     a1, a2 = np.array(lattice.a1), np.array(lattice.a2)
     # Why: Points on the edge must not depend on rounding errors.
     slack = 1e-6 * math.sqrt(lattice.area)
     low = low - slack
-    high = high - slack if half_open else high + slack
+    high = high - slack if limits is None else high + slack
     if np.any(high <= low):
         return []
     corners = np.array([(x, y) for x in (low[0], high[0]) for y in (low[1], high[1])])
     j = np.linalg.solve(np.column_stack([a1, a2]), corners.T)[1]
+
+    def fits(i, row):
+        left, right = limits
+        point = corner(i, row)
+        return np.all((left <= point) & (point <= right))
+
     runs: list[_Run] = []
     for row in range(math.floor(j.min()), math.ceil(j.max()) + 1):
         first, last = -math.inf, math.inf
@@ -167,7 +181,17 @@ def _runs(lattice, low, high, half_open) -> list[_Run]:
             first, last = max(first, ends[0]), min(last, ends[1])
         if last < first or math.ceil(first) > math.floor(last):
             continue
-        begin, columns = math.ceil(first), math.floor(last) - math.ceil(first) + 1
+        begin, end = math.ceil(first), math.floor(last)
+        if limits is not None:
+            # Why: Rounded coordinates are monotone along each axis in a row.
+            # Why: Only the ends need checking, even for an oblique lattice.
+            while begin <= end and not fits(begin, row):
+                begin += 1
+            while begin <= end and not fits(end, row):
+                end -= 1
+            if end < begin:
+                continue
+        columns = end - begin + 1
         previous = runs[-1] if runs else None
         if (
             previous
@@ -180,29 +204,42 @@ def _runs(lattice, low, high, half_open) -> list[_Run]:
     return runs
 
 
-def _references(name, run, lattice, origin, unit) -> list[bytes]:
+def _placement(lattice, origin, unit):
+    """Round each cell exactly as it will be placed by an array reference."""
+    vectors = np.array([lattice.a1, lattice.a2]) / unit
+    pitch = np.round(vectors)
+    # Why: Readers disagree on fractional pitches. Place those cells separately.
+    whole = np.max(abs(vectors - pitch), axis=1) < 1e-10
+    pitch[~whole] = 0
+    offsets = vectors.copy()
+    offsets[whole] = 0
+    base = np.array(origin) / unit
+
+    def corner(i, j):
+        # Why: Add whole pitches after rounding, including at half-unit ties.
+        start = _integers(base + i * offsets[0] + j * offsets[1])
+        return _integers(start + i * pitch[0] + j * pitch[1])
+
+    return corner, pitch
+
+
+def _references(name, run, corner, pitch) -> list[bytes]:
     """Place a block of cells with as few records as its rounding allows."""
-    a1, a2 = np.array(lattice.a1), np.array(lattice.a2)
-    # Why: Readers round the pitch of an array in different ways unless it is whole.
-    widths = [
-        limit if np.max(abs(v / unit - np.round(v / unit))) * MOST_REPEATS < 1e-2 else 1
-        for v, limit in ((a1, MOST_REPEATS), (a2, MOST_REPEATS))
-    ]
+    widths = [MOST_REPEATS if np.any(v) else 1 for v in pitch]
     records = []
     for j in range(0, run.rows, widths[1]):
         rows = min(widths[1], run.rows - j)
         for i in range(0, run.columns, widths[0]):
             columns = min(widths[0], run.columns - i)
-            start = np.array(origin) + (run.i + i) * a1 + (run.j + j) * a2
-            corner = _integers(start / unit)
+            start = corner(run.i + i, run.j + j)
             if columns == rows == 1:
                 body = _record(0x0A00) + _record(0x1206, _text(name))
-                points = corner[None]
+                points = start[None]
             else:
                 body = _record(0x0B00) + _record(0x1206, _text(name))
                 body += _record(0x1302, struct.pack(">2h", columns, rows))
-                ends = [n * np.round(v / unit) for n, v in ((columns, a1), (rows, a2))]
-                points = _integers(corner + np.array([(0, 0), *ends]))
+                ends = [columns * pitch[0], rows * pitch[1]]
+                points = _integers(start + np.array([(0, 0), *ends]))
             records.append(body + _record(0x1003, _packed(points)) + _record(0x1100))
     return records
 
