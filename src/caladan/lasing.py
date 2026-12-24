@@ -127,10 +127,11 @@ def _spectrum(coupling: Coupling, length, edges, shift) -> list[FiniteMode]:
     ]
 
 
-def _sample(mode: FiniteMode) -> np.ndarray:
-    """Return the unit-norm envelope at the cell centers of the coarse grid."""
+def _sample(mode: FiniteMode, shape=(COARSE, COARSE)) -> np.ndarray:
+    """Return the unit-norm envelope at the cell centers of a grid [y, x]."""
     centers = [
-        (np.arange(COARSE) + 0.5) * n / COARSE - 0.5 for n in mode.fields.shape[1:]
+        (np.arange(points) + 0.5) * n / points - 0.5
+        for points, n in zip(shape, mode.fields.shape[1:], strict=True)
     ]
     grid = np.meshgrid(*centers, indexing="ij")
     sample = np.stack(
