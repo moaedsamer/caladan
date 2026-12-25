@@ -133,6 +133,12 @@ class _Stack:
         z = np.asarray(z, dtype=float)
         if not 0 <= source <= self.edges[-1]:
             raise ValueError("source must lie inside the stack")
+        up, down = self.waves(z, source)
+        field = up + down
+        return field if field.ndim else complex(field)
+
+    def waves(self, z, source: float):
+        """Upgoing and downgoing parts of green at an array of heights z."""
         s = min(int(np.searchsorted(self.edges, source, "right")), len(self.edges) - 1)
         above, below = source - self.edges[s - 1], self.edges[s] - source
         q = self.q[s]
@@ -150,25 +156,25 @@ class _Stack:
             above,
             strength * (1 + reflect_up),
         )
-        field = np.where(z >= source, upper, lower)
-        return field if field.ndim else complex(field)
+        return np.where(z >= source, upper, lower[::-1])
 
     def _half(self, z, source, s, below, rise):
-        """Field at z >= source for an upgoing amplitude rise at the source."""
+        """Both waves at z >= source for an upgoing amplitude rise at the source."""
         q, edge = self.q[s], self.edges[s]
         leaving = rise * np.exp(1j * q * below)
         inside = np.clip(z, source, edge)
-        field = rise * np.exp(1j * q * (inside - source))
-        field = field + leaving * self.up[s] * np.exp(1j * q * (edge - inside))
+        rising = rise * np.exp(1j * q * (inside - source))
+        falling = leaving * self.up[s] * np.exp(1j * q * (edge - inside))
         for j, (up, down) in enumerate(self.travel(s, leaving), start=s + 1):
             start = self.edges[j - 1]
             stop = self.edges[j] if j < len(self.edges) else math.inf
             x = np.clip(z, start, stop) - start
-            here = up * np.exp(1j * self.q[j] * x)
+            rising = np.where(z > start, up * np.exp(1j * self.q[j] * x), rising)
+            back = 0
             if j < len(self.edges):
-                here = here + down * np.exp(1j * self.q[j] * (self.widths[j] - x))
-            field = np.where(z > start, here, field)
-        return field
+                back = down * np.exp(1j * self.q[j] * (self.widths[j] - x))
+            falling = np.where(z > start, back, falling)
+        return np.array([rising, falling])
 
 
 def _reflections(q, widths, admittance):
