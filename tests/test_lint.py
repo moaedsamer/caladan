@@ -72,6 +72,31 @@ class LintTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(len(self.messages(lint.random_starts, source)), count)
 
+    def test_losses_name_their_kind(self):
+        for source, count in (
+            ("f'threshold loss {x / 100:.1f} /cm'", 1),
+            ("'width (um)  loss (1/cm)'", 1),
+            ("'threshold (/cm)'", 1),
+            ("f'threshold power loss {x:.1f} /cm'", 0),
+            ("'Power loss (1/cm)'", 0),
+            ("'edge loss (/cm)  amplitude loss (/m)'", 0),
+            ("f'threshold {x:.3f} A'", 0),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(len(self.messages(lint.loss_labels, source)), count)
+
+    def test_imports_are_declared(self):
+        path = self.write("p.toml", 'dependencies = ["numpy>=1.21.2", "scipy"]\n')
+        declared = lint.dependencies(path)
+        self.assertEqual(declared, {"numpy", "scipy"})
+        source = "import math, yaml\nfrom scipy.special import j1\nfrom . import a\n"
+        (error,) = (
+            message
+            for node in ast.walk(ast.parse(source))
+            for message in lint.undeclared(node, declared)
+        )
+        self.assertIn("add yaml", error)
+
     def test_links_name_existing_files_and_headings(self):
         self.write("b.md", "# Validity range\n\n## Modes A, B & n_g\n")
         path = self.write(

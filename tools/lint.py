@@ -6,10 +6,14 @@ import re
 import subprocess
 import sys
 import tokenize
+from functools import partial
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMENT = re.compile(r"# (?:Why|Reference): \S.*|# noqa: [A-Z0-9, ]+")
+LOSS = re.compile(
+    r"(?:\b(\w+) )?\b(loss|threshold)\b[ :]*(?:[\d.]+ *)?\(?(?:/ ?|1/)c?m\b"
+)
 KINDS = ("Changed", "Added", "Fixed", "Deprecated", "Removed", "Security")
 
 
@@ -86,9 +90,53 @@ def random_starts(node):
         yield "default_rng needs a fixed seed, or results differ between runs"
 
 
+def loss_labels(node):
+    """Yield printed losses that could be amplitude or power losses (#42)."""
+    if isinstance(node, ast.JoinedStr):
+        text = "".join(
+            part.value if isinstance(part, ast.Constant) else "0"
+            for part in node.values
+        )
+    elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+        text = node.value
+    else:
+        return
+    for kind, name in LOSS.findall(text):
+        if kind.lower() not in {"power", "amplitude", "edge", "surface", "absorption"}:
+            yield (
+                f"say whether this {name} is a power or an amplitude loss, "
+                "which differ by a factor of two"
+            )
+
+
+def undeclared(node, declared):
+    """Yield imports that work only while another package installs them (#66)."""
+    if isinstance(node, ast.Import):
+        names = [alias.name for alias in node.names]
+    elif isinstance(node, ast.ImportFrom) and not node.level:
+        names = [node.module]
+    else:
+        return
+    for name in {name.partition(".")[0] for name in names}:
+        if name not in declared and name not in sys.stdlib_module_names:
+            yield f"add {name} to the dependencies in pyproject.toml"
+
+
+def dependencies(path):
+    listed = re.search(
+        r"^dependencies = \[(.*?)\]", path.read_text(encoding="utf-8"), re.M | re.S
+    )
+    return set(re.findall(r'"([\w-]+)', listed[1]))
+
+
 def python_errors(path, library):
     yield from comments(path)
-    rules = [array_equality, random_starts] + [integer_types] * library
+    rules = [array_equality, random_starts]
+    if path.parent != ROOT / "tests":
+        rules.append(loss_labels)
+    if library:
+        declared = dependencies(ROOT / "pyproject.toml")
+        rules += [integer_types, partial(undeclared, declared=declared)]
     for node in ast.walk(ast.parse(path.read_bytes())):
         for rule in rules:
             for message in rule(node):
