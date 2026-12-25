@@ -1,13 +1,13 @@
 # Instructions for coding agents
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to prepare a change and the [README conventions](README.md#conventions) for the physics. [benchmarks/README.md](benchmarks/README.md) explains the comparisons with papers. This page lists only what is easy to get wrong.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to prepare a change and the [README conventions](README.md#conventions) for the physics. [benchmarks/README.md](benchmarks/README.md) explains the comparisons with papers. This page lists only what is easy to get wrong and `tools/check.py` cannot detect.
 
 ## Checks
 
 ```sh
 python -m unittest discover -s tests -p "test_mode.py"   # quick, a few seconds
 python -m unittest discover -s tests                     # everything, 2 to 5 minutes
-ruff format --check . && ruff check . && python tools/lint.py
+python tools/check.py                                    # format, lint and types, as in CI
 ```
 
 Set `OPENBLAS_NUM_THREADS=1` when several runs share a machine.
@@ -17,7 +17,6 @@ Set `OPENBLAS_NUM_THREADS=1` when several runs share a machine.
 - Lengths are in metres and fields vary as exp(−iωt), so loss is a positive imaginary index and papers may have the opposite signs.
 - Coupled waves are ordered Rx, Sx, Ry, Sy.
 - α in a finite eigenvalue (δ − iα)L is an amplitude loss. The power loss is 2α. Name the one you report.
-- Python comments must start with `# Why:` or `# Reference:`. `tools/lint.py` rejects all others except a first-line `#!` and, where necessary, a specific `# noqa: CODE`.
 - One problem per PR, with a changelog entry for each user-visible change. Check open PRs and issue comments first, because someone may already be working on it.
 
 ## Known traps

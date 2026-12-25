@@ -174,6 +174,12 @@ class PolygonTests(unittest.TestCase):
                 else:
                     cal.Structure(lattice, [layer])
 
+    def test_sheared_basis_is_reduced(self):
+        for shear in (-10, 10):
+            with self.subTest(shear=shear):
+                u, v = cal.Lattice((1, 0), (shear, 1))._reduced_basis()
+                self.assertLessEqual(abs(np.dot(u, v)), np.dot(u, u) / 2)
+
     def test_overlap_against_triangles(self):
         rng = np.random.default_rng(57)
         outcomes = []

@@ -11,7 +11,7 @@ Create a branch from the latest `main` in your checkout or fork. From the projec
 ```sh
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e . ruff==0.17.8
+python -m pip install -e . -r tools/requirements.txt
 ```
 
 On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
@@ -30,9 +30,7 @@ For example, a centered circular hole can hide a sign error in a Fourier phase. 
 ## Before requesting review
 
 ```sh
-ruff format --check .
-ruff check .
-python tools/lint.py
+python tools/check.py
 python -m unittest discover -s tests -v
 ```
 
@@ -44,7 +42,9 @@ Open a pull request targeting `main`. Include enough information for a reviewer 
 
 Prefer names and tests over narration, change history, and workaround notes. Keep public API docstrings. Reserve `# Why: ...` for non-obvious constraints and `# Reference: ...` for sources of formulas or reference values. Use specific Ruff suppressions only when necessary.
 
-The project lint command also checks that reducing a sheared square basis leaves at most half a lattice step of projection onto the shortest vector. Ruff alone cannot verify this numerical property.
+## Project lint rules
+
+`tools/check.py` runs Ruff, mypy and `tools/lint.py`, as CI does. When a review or a failure shows a mistake that a program can detect, add a rule to `tools/lint.py` with a message that says how to fix it and a test in `tests/test_lint.py`, not a sentence in `AGENTS.md`. First check that the rule catches the original mistake and passes on `main`.
 
 ## Release a version
 
