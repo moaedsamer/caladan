@@ -22,6 +22,7 @@
 ### Fixed
 
 - `solve_lasing` no longer fails with "no counterpart on the coarse grid" for a mode that is resolved only on the finer grid.
+- A structure, reference and coupling of different devices now raise `ValueError` in `solve_periodic`, `solve_threshold_gain`, `solve_light_current`, `solve_linewidth`, `solve_operating_point` and `solve_mode_limit`. Before, a wrong structure could change the threshold gain by a factor of two without a warning. Pass the structure that the reference was solved for.
 
 ## 0.1.0 - 2026-12-22
 
