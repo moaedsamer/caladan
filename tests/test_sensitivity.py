@@ -126,11 +126,12 @@ class SensitivityTests(unittest.TestCase):
         radius = 0.2 * 295e-9
         base, _ = device("CC", "size")
 
-        def ellipse(stretch):
+        def ellipse(stretch, other=0.0):
             guide = base(radius)
             film = next(i for i, x in enumerate(guide.layers) if x.pattern is not None)
             layers = list(guide.layers)
-            hole = cal.Ellipse(radius * stretch, radius, cal.Material("air", 1))
+            height = radius * (1 + other * (stretch - 1))
+            hole = cal.Ellipse(radius * stretch, height, cal.Material("air", 1))
             layers[film] = replace(layers[film], pattern=hole)
             return cal.Structure(
                 guide.lattice, layers, lower=guide.lower, upper=guide.upper
@@ -139,8 +140,19 @@ class SensitivityTests(unittest.TestCase):
         modes, _ = self.periodic(ellipse(1))
         with self.assertRaisesRegex(ValueError, "splits degenerate"):
             cal.solve_sensitivities(ellipse, 1, modes, step=1e-3, cutoff=2)
+        with self.assertRaisesRegex(ValueError, "splits degenerate"):
+            cal.solve_sensitivities(
+                lambda x: ellipse(x, 0.999), 1, modes, step=1e-4, cutoff=2
+            )
         dark = cal.solve_sensitivities(ellipse, 1, modes[:2], step=1e-3, cutoff=2)
         self.assertEqual(len(dark), 2)
+
+    def test_zero_contrast(self):
+        build, _ = device("CC", "index")
+        host = next(x.material.n.real for x in build(1).layers if x.pattern)
+        modes, _ = self.periodic(build(host))
+        with self.assertRaisesRegex(ValueError, "splits degenerate"):
+            cal.solve_sensitivities(build, host, modes, step=1e-3, cutoff=2)
 
     def test_foreign_modes(self):
         build, x = device("ET", "size")
@@ -149,6 +161,9 @@ class SensitivityTests(unittest.TestCase):
             cal.solve_sensitivities(build, 0.9 * x, modes, step=1e-3 * x, cutoff=2)
         with self.assertRaisesRegex(ValueError, "do not belong"):
             cal.solve_sensitivities(build, x, modes, step=1e-3 * x, cutoff=3)
+        shifted = replace(modes[0], omega=modes[0].omega * 1.001)
+        with self.assertRaisesRegex(ValueError, "solve_bragg"):
+            cal.solve_sensitivities(build, x, [shifted], step=1e-3 * x, cutoff=2)
         with self.assertRaisesRegex(ValueError, "step"):
             cal.solve_sensitivities(build, x, modes, step=0)
 

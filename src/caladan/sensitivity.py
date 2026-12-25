@@ -44,7 +44,8 @@ def solve_sensitivities(
 
     device builds the structure for a design parameter, such as a hole size, a layer
     thickness or an index. modes are those of solve_periodic, solve_finite or
-    solve_lasing at value. settings are the arguments of solve_coupling that they were
+    solve_lasing at value, using the nondispersive reference from solve_bragg.
+    Periodic modes must be at Γ. settings are the arguments of solve_coupling that they were
     solved with. Two more structures, at value ± step, give the change of the coupling
     matrix, the Bragg frequency and the group index for all modes. The error falls as
     step². The matrix does not know the order of the modes, so they may cross.
@@ -75,6 +76,10 @@ def solve_sensitivities(
         index = reference.group_index
         omega = bragg + c * (slope.real / index - mode.detuning * group / index**2)
         center = reference.omega + c * mode.detuning / index
+        if isinstance(mode, PeriodicMode) and not math.isclose(
+            mode.omega, center, rel_tol=1e-10
+        ):
+            raise ValueError("expected periodic modes computed with solve_bragg")
         results.append(
             Sensitivity(
                 float(omega),
@@ -89,7 +94,7 @@ def solve_sensitivities(
 def _slopes(matrix, change, modes, size):
     """Return the derivative of δ − iα of each mode, in inverse metres."""
     finite = [isinstance(mode, FiniteMode) for mode in modes]
-    if any(finite) != all(finite):
+    if any(finite) and not all(finite):
         raise ValueError("pass periodic or finite modes, not both")
     pairs = (_finite if finite and finite[0] else _periodic)(matrix, modes, size)
     slopes = []
@@ -103,7 +108,7 @@ def _slopes(matrix, change, modes, size):
         slope = np.linalg.solve(norm, block)
         mean = np.trace(slope) / len(slope)
         spread = np.linalg.norm(slope - mean * np.eye(len(slope)), 2)
-        if len(slope) > 1 and spread > 1e-3 * np.linalg.norm(change, 2):
+        if len(slope) > 1 and spread > 1e-7 * np.linalg.norm(change, 2):
             raise ValueError("the parameter splits degenerate modes")
         slopes.append(mean)
     return slopes
@@ -115,7 +120,7 @@ def _periodic(matrix, modes, size):
     inverse = np.linalg.inv(vectors)
     for mode in modes:
         value = mode.detuning - 1j * mode.amplitude_loss
-        group = np.flatnonzero(abs(values - value) < CLOSE * size)
+        group = np.flatnonzero(abs(values - value) <= CLOSE * size)
         if not group.size:
             raise ValueError("the modes do not belong to device(value)")
         yield inverse[group][..., None], vectors[:, group].T[..., None]
@@ -126,7 +131,7 @@ def _finite(matrix, modes, size):
     for mode, value in zip(modes, values, strict=True):
         if np.linalg.norm(mode.coupling.total - matrix, 2) > CLOSE * size:
             raise ValueError("the modes do not belong to device(value)")
-        group = np.flatnonzero(abs(values - value) < CLOSE * size)
+        group = np.flatnonzero(abs(values - value) <= CLOSE * size)
         right = np.stack([modes[i].fields.reshape(4, -1) for i in group])
         # Why: In a reciprocal cavity the left eigenvector is the mode with every wave
         # Why: turned around.
