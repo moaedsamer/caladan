@@ -49,9 +49,41 @@ python -m benchmarks.rcwa.polarization > benchmarks/rcwa/polarization.csv
 - **Weak modes:** the loss of ET mode B agrees within 7% from an index of 2. It is the small rest of contributions that nearly cancel, so light that scatters repeatedly decides it. With `repeated=False` it is about ninety times too low at an index of 2 and 24 times too high for air holes.
 - **RCWA has not converged for ET mode A, nor for mode B with air holes.** Its Q for mode A still falls with the number of orders. If the error falls as one over their radius, it ends at 2070, 4650, 9160, 27,400 and 97,800, which Caladan matches within 11% for air holes and 6% otherwise. For mode B with air holes no limit can be given, but the Q of both exceeds 300,000.
 - Circles keep A and B dark in both. RCWA gives Q above 10⁹, which is infinite to rounding.
-- **Guided TM modes are left out,** which is a likely cause of the remaining errors, most of all at 3.3. [polarization.csv](polarization.csv) lists them between the TE band edges, some within 0.0003 of a mode that disagrees.
+- **Guided TM modes are left out.** They are not the cause of the excess loss of bright modes, which the [next section](#excess-loss-of-bright-modes) explains. They were not tested at an index of 3.3. [polarization.csv](polarization.csv) lists them between the TE band edges, some within 0.0003 of a mode that disagrees.
 - Plain cutoffs of 5, 10 and 20 are in [band_edges.csv](band_edges.csv). From 10 to 20 they change the bright Q by at most 1.3%, that of ET mode A by up to 13% and that of ET mode B by up to 21%, both for air holes.
 - From 197 to 397 orders, RCWA changes the Q for air holes by at most 1% for bright modes, 12% for ET mode A and 35% for ET mode B, and frequencies by up to 0.00012. The sharp corners of ET converge slowest.
+
+## Excess loss of bright modes
+
+Caladan solves the waves at the Bragg frequency. With air holes, bright modes lie 1% above it in the Liang stack and 5% above it in the slab at r/a = 0.2. There the light that scatters returns with another strength. [frequency.py](frequency.py) removes this approximation by solving at the frequency of each mode, and then adds the guided TM waves and other TE modes that the model leaves out.
+
+```sh
+python -m benchmarks.rcwa.frequency > benchmarks/rcwa/frequency.csv
+```
+
+| Q of the bright mode | At the Bragg frequency | At its own frequency | With other guided waves too | Reference, finest | Reference, limit |
+|---|---:|---:|---:|---:|---:|
+| CC C, index 1 | 188 | **232** | 233 | 231.7 | 231.5 |
+| CC C, index 2 | 284 | **302** | 303 | 309.7 | 302 |
+| CC C, index 2.5 | 475 | **483** | 484 | 497 | 484 |
+| CC C, index 3 | 1352 | **1349** | – | 1382 | 1357 |
+| ET C, index 1 | 183 | **222** | 223 | 225 | 221 |
+| ET D, index 1 | 194 | **267** | 267 | 253 | 259 |
+| ET C, index 2 | 297 | **312** | 313 | 323 | 313 |
+| ET D, index 2 | 313 | **333** | 332 | 340 | 330 |
+| Fan slab, r/a = 0.1 | 1667 | **1668** | 1669 | 1710 | – |
+| Fan slab, r/a = 0.15 | 427 | **468** | 469 | 469 | – |
+| Fan slab, r/a = 0.2 | 161 | **205** | 206 | 206 | – |
+
+The reference is RCWA for CC and ET, and Meep for the [Fan slab](../fan_2002). The limit extrapolates the two finest RCWA runs in one over the radius of the orders, which is an assumption.
+
+- **The fixed frequency causes the excess loss.** Without it, every Q in the table is within 3% of the limit, or of Meep. Frequencies of CC and ET agree with the limit within 0.0001.
+- **For air holes, a little less than half of the change comes from the strength itself.** The rest comes from its slope with frequency, which changes the group index (row `own_matrix`).
+- **The low-contrast limit is kept.** From an index of 3, the change in Q is below 1.5% for every mode.
+- **Other guided waves change the bright Q by at most 2.2%** if every mode is solved at its own frequency. At the Bragg frequency, adding them makes Q worse for air holes. Empty cells mark a guided TM mode too close to separate.
+- **Expanding the matrix to first order in frequency recovers only half** of the change for CC with air holes (210), and less for the slab (175 at r/a = 0.2). A correction in the solver needs each mode at its own frequency.
+- **Weak modes** change by at most 9%. For ET mode A with air holes, Q goes from 1840 to 1940. The finest RCWA run gives 2650 and its limit is 1810.
+- Doubling all cutoffs changes Q by 0.1% for CC and 3% for the slab at r/a = 0.1. The smallest hole, r/a = 0.05, needs the larger ones.
 
 ## Group index
 

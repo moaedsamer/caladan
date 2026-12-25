@@ -65,6 +65,8 @@ Check a structure by eye with [`examples/draw_structure.py`](examples/draw_struc
 
 ![Layer stack and unit cell of the Liang 2012 device](docs/images/structure.png)
 
+The [fabrication example](examples/fabrication) measures the spread in wavelength, threshold power loss and mode margin across nominally identical devices.
+
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
 
 ### Choose a cavity
@@ -81,6 +83,8 @@ The short run compares four designs. The full run compares 16 and checks quadrat
 The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits. The indices are fixed and the model omits heating and fabrication errors. [Errors in the surface loss](benchmarks/rcwa/README.md#validity-range) can change the mode ranking, so verify the shortlist with a full-wave solver.
 
 ![Wavelength, power loss, mode margin and beam width versus cavity size for four filling fractions](docs/images/design.png)
+
+The [constrained search](examples/optimization) compares a grid with three local optimizations and checks whether the improvement survives numerical refinement and fabrication offsets.
 
 ## Conventions
 
