@@ -4,7 +4,7 @@ import cmath
 import math
 from dataclasses import replace
 from functools import partial
-from itertools import product
+from itertools import pairwise, product
 
 import numpy as np
 from scipy.fft import fft2, ifft2, next_fast_len
@@ -109,6 +109,41 @@ def _polarized(stack, media, films, k, along, magnetic):
                     rising * u + falling * d, bottom
                 )
     return response, above, below
+
+
+def _observed(stack, media, films, k, along, magnetic, z):
+    """Field along the layers at the height z for a source in every film.
+
+    The axes are the component of the source, as in _polarized, its film and its
+    polynomial.
+    """
+    top = stack.edges[-1]
+    inside = min(max(z, 0), top)
+    s = min(int(np.searchsorted(stack.edges, inside, "right")), len(stack.edges) - 1)
+    strength = k**2
+    if magnetic:
+        strength *= stack.q[s] ** 2 / (stack.q[s] ** 2 + along**2)
+    strength = strength * np.exp(1j * stack.q[-1] * max(z - top, 0))
+    strength = strength * np.exp(1j * stack.q[0] * max(-z, 0))
+    result = np.zeros((2 if magnetic else 1, len(media), films.degree), complex)
+    for film, medium in enumerate(media):
+        bottom, width = stack.edges[medium - 1], films.widths[film]
+        # Why: The Green function has a cusp at the height of the source.
+        cuts = [0, min(max((inside - bottom) / width, 0), 1), 1]
+        for start, stop in pairwise(cuts):
+            t = start + (stop - start) * films.t
+            weights = math.sqrt(width) * (stop - start) * films.weights
+            # Why: By reciprocity, a source at z gives the response to all sources.
+            up, down = stack.waves(bottom + width * t, inside)
+            parts = [up + down]
+            if magnetic:
+                # Why: Exchanging source and observer turns the wave around.
+                parts.append(along / stack.q[medium] * (up - down))
+            polynomials = films._polynomials(t)
+            result[:, film] += np.array(
+                [polynomials @ (weights * part) for part in parts]
+            )
+    return strength * result
 
 
 def _bound(structure, k, magnetic):
@@ -238,12 +273,8 @@ class _Scattering:
         self.responses[radius] = pair
         return pair
 
-    def solve(self, coefficients, cutoff):
-        """Return the 4 × 4 matrix and the emitted Ex, Ey above and below the stack.
-
-        coefficients(m, n) gives the permittivity of each film. cutoff bounds both
-        indices of every wave.
-        """
+    def _sources(self, coefficients, cutoff, repeated=True):
+        """Return the fields that the guided waves start and all that they polarize."""
         n = 2 * cutoff + 1
         count, degree = len(self.media), self.films.degree
         size = 3 * count * degree
@@ -283,7 +314,117 @@ class _Scattering:
         ):
             start[cutoff + x, cutoff + y, component, ..., wave] = self.profile
         start = start.reshape(-1, 4)
-        source = polarize(_solve(scatter, start))
+        return start, polarize(_solve(scatter, start) if repeated else start)
+
+    def solve(self, coefficients, cutoff):
+        """Return the 4 × 4 matrix and the emitted Ex, Ey above and below the stack.
+
+        coefficients(m, n) gives the permittivity of each film. cutoff bounds both
+        indices of every wave.
+        """
+        start, source = self._sources(coefficients, cutoff)
+        count, degree = len(self.media), self.films.degree
         matrix = -(self.k**2) / (2 * self.beta) * start.T @ source.reshape(-1, 4)
         zero = source[cutoff, cutoff].reshape(3, count, degree, 4)[:2]
         return matrix, *(np.einsum("fm,cfmw->cw", s, zero) for s in self.leaving)
+
+    def emitter(self, coefficients, cutoff, repeated):
+        """Return what the uniform sources of the four waves emit against angle.
+
+        The result takes wavenumbers along the layers in a 1-D array. It returns the
+        TE and TM parts of Ex, Ey above and below the stack, for a source along x or y.
+        The axes are the side, the polarization, the component of the source, the
+        guided wave and the wavenumber.
+        """
+        _, source = self._sources(coefficients, cutoff, repeated)
+        n, count, degree = 2 * cutoff + 1, len(self.media), self.films.degree
+        zero = source.reshape(n, n, 3, count, degree, 4)[cutoff, cutoff, :2]
+
+        def emit(along):
+            sides = np.array([self._emitted(along, m) for m in (False, True)])
+            return np.einsum("psfmk,cfmw->spcwk", sides, zero, optimize=True)
+
+        return emit
+
+    def _emitted(self, along, magnetic):
+        """Amplitudes above and below the stack for in-plane sources in each film."""
+        stack = _Stack.build(self.exterior, math.tau / self.k, along, magnetic)
+        flipped, last = stack.flipped(), len(stack.q) - 1
+        above, below = np.zeros(
+            (2, len(self.media), self.films.degree, len(along)), complex
+        )
+        for film, medium in enumerate(self.media):
+            q, width = stack.q[medium], self.films.widths[film]
+            rise, fall = (
+                math.sqrt(width)
+                * (self.films.outer * self.films.weights)
+                @ np.exp(1j * width * np.multiply.outer(t, q))
+                for t in (self.films.t, 1 - self.films.t)
+            )
+            strength = 0.5j * self.k**2 / q
+            if magnetic:
+                strength = strength * q**2 / (q**2 + along**2)
+            up, down = stack.up[medium], stack.down[medium]
+            phase = np.exp(1j * q * width)
+            strength = strength / (1 - up * down * phase**2)
+            top, bottom = fall + down * phase * rise, rise + up * phase * fall
+            above[film] = stack.travel(medium, 1)[-1][0] * strength * top
+            below[film] = flipped.travel(last - medium, 1)[-1][0] * strength * bottom
+        return above, below
+
+    def fields(self, coefficients, cutoff, z):
+        """Return Ex and Ey at the height z that each guided wave adds to every order.
+
+        The axes are the index m, the index n, the component and the guided wave. The
+        field of the guided waves themselves is left out.
+        """
+        n = 2 * cutoff + 1
+        _, source = self._sources(coefficients, cutoff)
+        source = source.reshape(n, n, 3, len(self.media), self.films.degree, 4)
+        result = np.zeros((n, n, 2, 4), complex)
+        seen = {}
+        for i, j in product(range(n), repeat=2):
+            x, y = i - cutoff, j - cutoff
+            radius = x * x + y * y
+            if radius not in seen:
+                seen[radius] = self._seen(radius, z)
+            electric, magnetic = seen[radius]
+            length = math.sqrt(radius)
+            x, y = (x / length, y / length) if length else (1, 0)
+            across, along = np.array([-y, x]), np.array([x, y])
+            waves = source[i, j]
+            result[i, j] = np.outer(
+                across, np.einsum("fm,cfmw,c->w", electric[0], waves[:2], across)
+            ) + np.outer(
+                along,
+                np.einsum("fm,cfmw,c->w", magnetic[0], waves[:2], along)
+                + np.einsum("fm,fmw->w", magnetic[1], waves[2]),
+            )
+        return result
+
+    def _seen(self, radius, z):
+        """Return the TE and TM fields at the height z of the sources in each film."""
+        square = radius * self.beta**2
+
+        def seen(square, magnetic, guide):
+            along = cmath.sqrt(square)
+            stack = _Stack.build(guide, math.tau / self.k, along, magnetic)
+            return _observed(
+                stack, self.media, self.films, self.k, along, magnetic, float(z)
+            )
+
+        if radius != 1:
+            return [seen(square, m, self.exterior) for m in (False, True)]
+        limits = [
+            self.k**2 * m.epsilon.real
+            for m in (self.lossless.lower, self.lossless.upper)
+        ]
+        return [
+            _without_bound(
+                partial(seen, magnetic=m, guide=self.lossless),
+                square,
+                self.bound[m],
+                limits,
+            )
+            for m in (False, True)
+        ]

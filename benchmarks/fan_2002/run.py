@@ -15,6 +15,7 @@ import numpy as np
 from scipy.constants import c
 
 import caladan as cal
+from benchmarks.quality import radiative_q
 from benchmarks.records import table, write
 
 HERE = Path(__file__).parent
@@ -50,10 +51,7 @@ def caladan_modes(radius, cutoff):
     modes = cal.solve_periodic(terms, reference)
 
     def result(mode):
-        loss = abs(mode.power_loss)
-        # Why: Light is lost in time at the power loss times the group velocity.
-        q = mode.omega / c * reference.group_index / loss if loss > 1e-9 else math.inf
-        return mode.omega * a / (math.tau * c), q
+        return mode.omega * a / (math.tau * c), radiative_q(mode, reference, terms)
 
     if not radius:
         return {name: result(modes[0]) for name in BRANCHES}

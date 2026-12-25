@@ -10,6 +10,7 @@ from .burning import (
     solve_operating_point,
 )
 from .carriers import CarrierMap, GainMedium, solve_carriers
+from .cell import CellField, solve_cell_field
 from .coefficients import CouplingCoefficients, coupling_coefficients
 from .convergence import Convergence, Estimate, Study, check_convergence
 from .coupling import Coupling, solve_coupling
@@ -45,6 +46,7 @@ from .mode import (
 from .output import LightCurrent, Linewidth, solve_light_current, solve_linewidth
 from .periodic import PeriodicMode, solve_periodic, track_modes
 from .stack import Incidence, StackResponse, solve_source, solve_stack
+from .storage import SavedResults, load_results, save_results
 from .tracking import FiniteTrack, track_finite_modes
 
 __version__ = _version("caladan")
@@ -53,6 +55,7 @@ __all__ = [
     "__version__",
     "BraggReference",
     "CarrierMap",
+    "CellField",
     "Circle",
     "Convergence",
     "Coupling",
@@ -76,6 +79,7 @@ __all__ = [
     "PeriodicMode",
     "Polygon",
     "RightIsoscelesTriangle",
+    "SavedResults",
     "StackResponse",
     "Stokes",
     "Structure",
@@ -86,8 +90,11 @@ __all__ = [
     "check_convergence",
     "coupling_coefficients",
     "liang_indices",
+    "load_results",
+    "save_results",
     "solve_bragg",
     "solve_carriers",
+    "solve_cell_field",
     "solve_coupling",
     "solve_dispersive_bragg",
     "solve_far_field",

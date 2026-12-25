@@ -3,7 +3,9 @@ from pathlib import Path
 
 import numpy as np
 
+import caladan as cal
 from benchmarks.rcwa import band_edges, contrast, surface
+from benchmarks.rcwa import frequency as study
 from benchmarks.records import table
 
 ROWS = table(Path("benchmarks/rcwa/surface.csv"))
@@ -131,6 +133,59 @@ class BandEdgeTests(unittest.TestCase):
                     self.assertAlmostEqual(q / recorded[1], 1, delta=2e-3)
                 else:
                     self.assertEqual(recorded[1], np.inf)
+
+
+class FrequencyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rows = {
+            (r["device"], float(r["parameter"]), r["mode"], r["model"], r["cutoff"]): r
+            for r in table(Path("benchmarks/rcwa/frequency.csv"))
+        }
+
+    def quality(self, *case, model, cutoff="10"):
+        return float(self.rows[(*case, model, cutoff)]["q"])
+
+    def test_own_frequency_removes_the_excess_loss(self):
+        # Reference: Meep in benchmarks/fan_2002 and grcwa in band_edges.csv.
+        for case, reference in (
+            (("CC", 1.0, "C"), 231.7),
+            (("ET", 1.0, "C"), 225.4),
+            (("slab", 0.15, "C"), 468.9),
+            (("slab", 0.2, "C"), 206.1),
+        ):
+            with self.subTest(case=case):
+                fixed = self.quality(*case, model="bragg")
+                own = self.quality(*case, model="own")
+                self.assertLess(fixed, 0.93 * reference)
+                self.assertAlmostEqual(own / reference, 1, delta=0.02)
+
+    def test_low_contrast_keeps_the_result(self):
+        for case in [("CC", 3.0, "C"), *(("ET", 3.0, mode) for mode in "ABCD")]:
+            ratio = self.quality(*case, model="own") / self.quality(
+                *case, model="bragg"
+            )
+            self.assertAlmostEqual(ratio, 1, delta=0.015)
+
+    def test_starting_point_is_the_solver(self):
+        # Why: The study solves with its own code, so tie it to the public solver.
+        model = study.Model(band_edges.guide("CC", 2.0))
+        matrix, detuning = model.solve(model.k)
+        public = cal.solve_coupling(model.structure).total
+        self.assertLess(abs(detuning), 1e-6 * model.beta)
+        error = np.linalg.norm(matrix - public) / np.linalg.norm(public)
+        self.assertLess(error, 0.01)
+
+    def test_recorded_rows_are_current(self):
+        rows = study.study(("CC", 3.0, study.CUTOFFS))
+        for *case, cutoff, value, q in rows:
+            recorded = self.rows[(*case, str(cutoff))]
+            self.assertEqual(bool(q), bool(recorded["q"]))
+            if q:
+                self.assertAlmostEqual(float(q) / float(recorded["q"]), 1, delta=2e-3)
+                self.assertAlmostEqual(
+                    float(value), float(recorded["frequency"]), delta=2e-6
+                )
 
 
 if __name__ == "__main__":

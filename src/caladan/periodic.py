@@ -9,7 +9,7 @@ from scipy.optimize import linear_sum_assignment
 
 from .coupling import Coupling
 from .geometry import _group_equal, _positive
-from .mode import BraggReference
+from .mode import BraggReference, _require_wavenumber
 
 # Why: Rx and Sx carry Ey along +x and -x, and Ry and Sy carry Ex along +y and -y.
 # Why: Each operation moves the waves and turns their field.
@@ -71,6 +71,9 @@ def solve_periodic(
     _positive(reference.omega, "Bragg angular frequency")
     _positive(reference.group_index, "group index")
     if isinstance(coefficients, Coupling):
+        # Why: Matrices from a paper have no wavenumber to compare.
+        if coefficients.wavenumber is not None:
+            _require_wavenumber(reference, coefficients.wavenumber)
         coefficients = coefficients.total
     matrix = np.asarray(coefficients, dtype=complex)
     if matrix.shape != (4, 4) or not np.isfinite(matrix).all():

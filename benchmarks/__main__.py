@@ -16,6 +16,7 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from benchmarks.cell_field import run as cell_field
 from benchmarks.cwt3d import run as cwt3d
 from benchmarks.fan_2002 import run as fan
 from benchmarks.gehrsitz_2000 import run as gehrsitz
@@ -33,6 +34,7 @@ from benchmarks.wenzel_2025 import thresholds as wenzel_thresholds
 
 HERE = Path(__file__).parent
 EXTERNAL = {
+    "cell_field": "Meep",
     "cerjan_2019": "Meep",
     "cwt3d": "cwt3d",
     "fan_2002": "Meep",
@@ -318,6 +320,18 @@ def records() -> list[Record]:
                 for name in ("frequency", "q")
             },
             solver="solver",
+        ),
+        Record(
+            "cell_field/results.csv",
+            lambda: printed(cell_field.main),
+            ("mode", "cutoff"),
+            {
+                "frequency": (2e-6, 0),
+                "inverse_q": (2e-7, 2e-3),
+                **dict.fromkeys(
+                    ("guided", "with_radiative", "with_higher", "total"), (2e-4, 0)
+                ),
+            },
         ),
         Record(
             "meep_2d/results.csv",
