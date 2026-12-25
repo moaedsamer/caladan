@@ -148,6 +148,11 @@ def _solve(apply, right, tolerance=1e-12, limit=200):
     basis, corner = np.linalg.qr(right)
     blocks, width = [basis], right.shape[1]
     hessenberg = np.zeros((0, 0), complex)
+
+    def combine(weights):
+        parts = weights.reshape(-1, width, width)
+        return sum(b @ w for b, w in zip(blocks, parts, strict=False))
+
     for step in range(limit):
         new = apply(blocks[-1])
         column = []
@@ -166,9 +171,12 @@ def _solve(apply, right, tolerance=1e-12, limit=200):
         weights = np.linalg.lstsq(grown, target, rcond=None)[0]
         error = np.linalg.norm(grown @ weights - target) / np.linalg.norm(corner)
         if error < tolerance:
-            weights = weights.reshape(step + 1, width, width)
-            return sum(b @ w for b, w in zip(blocks, weights, strict=True))
+            return combine(weights)
         blocks.append(block)
+    # Why: Rounding can hold the residual of large air holes just above the tolerance.
+    # Why: The sums over the orders are accurate to a few percent at best.
+    if error < 1e-10:
+        return combine(weights)
     raise RuntimeError(f"repeated scattering did not converge (residual {error:.1e})")
 
 

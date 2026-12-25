@@ -21,6 +21,7 @@
 
 ### Fixed
 
+- `solve_coupling` no longer fails with "repeated scattering did not converge" when rounding holds the residual just above its limit, as it could for triangular air holes.
 - `solve_lasing` no longer fails with "no counterpart on the coarse grid" for a mode that is resolved only on the finer grid.
 
 ## 0.1.0 - 2026-12-22

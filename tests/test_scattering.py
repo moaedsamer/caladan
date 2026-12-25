@@ -118,5 +118,15 @@ class RepeatedScatteringTests(unittest.TestCase):
             _solve(lambda x: shift @ x, right, limit=5)
 
 
+class SolverTests(unittest.TestCase):
+    def test_residual_held_up_by_rounding_is_accepted(self):
+        rng = np.random.default_rng(3)
+        matrix = np.eye(60) + 0.05 * rng.normal(size=(60, 60))
+        right = rng.normal(size=(60, 2)) + 0j
+        # Why: No residual reaches zero, so this runs into the limit.
+        found = _solve(lambda x: matrix @ x, right, tolerance=0, limit=29)
+        np.testing.assert_allclose(found, np.linalg.solve(matrix, right), atol=1e-8)
+
+
 if __name__ == "__main__":
     unittest.main()
