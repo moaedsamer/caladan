@@ -2,13 +2,18 @@
 
 import math
 from dataclasses import dataclass
+from functools import cache
 
 import numpy as np
+from scipy.constants import c
 from scipy.integrate import trapezoid
 from scipy.interpolate import RectBivariateSpline
 from scipy.special import roots_legendre
 
+from .coupling import _scattering, _transparent
 from .finite import FiniteMode, _lengths
+from .geometry import Structure, _positive
+from .mode import _solve_bragg
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -112,9 +117,9 @@ class FarField:
 
         The result has the unit of power per steradian. Modes at different
         frequencies do not interfere, so add their results on the same angles.
-        The surface reflects as at normal incidence, and refraction by claddings
-        between the emitter and the air is not included. The power is that which
-        enters the outer medium, before any reflection where that medium ends.
+        If solve_far_field got the structure, the power is that which reaches the
+        observation medium. Otherwise it is all that enters the outer medium, before
+        any reflection where that medium ends.
         """
         if not (math.isfinite(power) and power >= 0):
             raise ValueError("power must be finite and nonnegative")
@@ -326,8 +331,80 @@ def _grid(near, resolution):
     return [np.linspace(-limit, limit, 2 * n + 1) for n in steps]
 
 
+def _emitter(structure, coupling, waves, upper):
+    """Return the Ex, Ey that the four waves emit through one surface against angle.
+
+    The result takes wavenumbers along the layers and returns the TE and TM parts, with
+    the axes [polarization, component of the source, wave, wavenumber].
+    """
+    films = [i for i, layer in enumerate(structure.layers) if layer.holes]
+    if not films:
+        raise ValueError("structure requires a patterned layer")
+    mismatch = ValueError("structure does not belong to mode.coupling")
+    order = 0
+    while True:
+        try:
+            ref = _solve_bragg(structure, order, stacklevel=4)
+        except ValueError as error:
+            raise mismatch from error
+        if math.isclose(ref.omega / c, coupling.wavenumber, rel_tol=1e-9):
+            break
+        order += 1
+
+    @cache
+    def coefficients(m, n):
+        return np.array([structure.epsilon_fourier(i, m, n) for i in films])
+
+    scattering = _scattering(structure, _transparent(structure), films, ref, 16)
+    repeated = coupling.repeated is not None
+    emit = scattering.emitter(coefficients, 10 if repeated else 1, repeated)
+    side = 0 if upper else 1
+    normal = emit(np.zeros(1))[side, 0, ..., 0]
+    # Why: Cutoffs and reflections=False change the emitted amplitudes by less.
+    if np.linalg.norm(normal - waves) > 0.25 * np.linalg.norm(waves):
+        raise mismatch
+
+    def total(along):
+        # Why: The coupling holds the best amplitudes at normal incidence, so take only
+        # Why: the change with angle from here.
+        return emit(along)[side] - normal[..., None] + waves[..., None]
+
+    return total
+
+
+def _refract(emit, spectrum, qx, qy, k, outer, medium):
+    """Return Ex, Ey in the observation medium for the spectra of the four waves.
+
+    qx is an array of wavenumbers along x, and qy is one number.
+    """
+    along = np.hypot(qx, qy)
+    length = np.where(along == 0, 1, along)
+    parallel = np.array([np.where(along == 0, 1, qx / length), qy / length])
+    across = np.array([-parallel[1], parallel[0]])
+    inside, outside = (np.sqrt(n**2 * k**2 - along**2 + 0j) for n in (outer, medium))
+    result = np.zeros((2, len(qx)), complex)
+    for part, axis, admittances in zip(
+        emit(along),
+        (across, parallel),
+        ((inside, outside), (outer**2 / inside, medium**2 / outside)),
+        strict=True,
+    ):
+        amplitude = np.einsum("ck,cwk,wk->k", axis, part, spectrum)
+        # Reference: Fresnel transmission of the field along the interface.
+        first, second = admittances
+        result += axis * amplitude * 2 * first / (first + second)
+    # Why: Beyond the critical angle the outer medium holds no wave that could arrive.
+    return np.where(along < k * outer, result, 0)
+
+
 def solve_far_field(
-    mode: FiniteMode, theta_x=None, theta_y=None, *, surface: str = "upper"
+    mode: FiniteMode,
+    theta_x=None,
+    theta_y=None,
+    *,
+    surface: str = "upper",
+    structure: Structure | None = None,
+    medium: float = 1.0,
 ) -> FarField:
     """Transform the emitted field of a mode over its aperture.
 
@@ -339,11 +416,22 @@ def solve_far_field(
     holds up to grazing angles. The emitted field is constant over each cell of the
     finite solution. The stack reflects as at normal incidence.
 
+    Pass the structure that solve_coupling got to send every direction through its
+    layers instead, with both polarizations. Light then refracts and reflects by its
+    angle and ends in a medium with the real index medium, in which the angles are
+    measured. If this differs from the outer medium of the structure, the outer medium
+    ends far away in one flat interface. Light that this interface reflects, partly or
+    totally, is lost. A layer thin enough for interference, such as a coating, belongs
+    in the structure. The holes emit in each direction as they do at normal incidence.
+
     Omitted angles are chosen from the cavity size and wavelength, with steps of
     an eighth of the diffraction limit.
     """
     if surface not in ("upper", "lower"):
         raise ValueError('surface must be "upper" or "lower"')
+    _positive(medium, "medium")
+    if structure is None and medium != 1:
+        raise ValueError("another observation medium requires the structure")
     coefficients = mode.coupling
     upper = surface == "upper"
     waves = coefficients.waves if upper else coefficients.lower_waves
@@ -354,7 +442,12 @@ def solve_far_field(
     dx, dy = mode._cell
     ny, nx = mode.fields.shape[-2:]
     near = np.tensordot(waves, mode.fields, axes=1)
-    x, y = (math.tau / (coefficients.wavenumber * side) for side in sides)
+    k = coefficients.wavenumber
+    outer = medium
+    if structure is not None:
+        emit = _emitter(structure, coefficients, waves, upper)
+        outer = math.sqrt(structure._averages()[-1 if upper else 0].real)
+    x, y = (math.tau / (k * medium * side) for side in sides)
     resolution = x, y
     automatic = _grid(near, resolution)
     theta_x = automatic[0] if theta_x is None else _angles(theta_x, "theta_x")
@@ -364,12 +457,19 @@ def solve_far_field(
     fields = np.empty((3, len(ty), len(tx)), complex)
     for i, slope in enumerate(ty):
         cosine = 1 / np.sqrt(1 + tx**2 + slope**2)
-        q = coefficients.wavenumber * cosine
+        q = k * medium * cosine
         ax = _transform(q * tx, dx, nx)
         ay = _transform(q * slope, dy, ny)
         # Reference: Jackson, Classical Electrodynamics, Eq. 10.109. At small angles
         # Reference: this is Eq. 4.24 of the Liang 2012 thesis for exp(-i omega t).
-        fields[:2, i] = cosine * np.sum((ay @ near) * ax, axis=2)
+        if structure is None:
+            surface_field = np.sum((ay @ near) * ax, axis=2)
+        else:
+            spectrum = np.einsum("yp,wpx,yx->wy", ay, mode.fields, ax, optimize=True)
+            surface_field = _refract(
+                emit, spectrum, q * tx, q * slope, k, outer, medium
+            )
+        fields[:2, i] = cosine * surface_field
         # Why: The field is transverse to the ray, which points down below the device.
         fields[2, i] = -rise * (tx * fields[0, i] + slope * fields[1, i])
     peak = math.sqrt(np.max(np.sum(abs(fields) ** 2, axis=0)))
@@ -381,7 +481,7 @@ def solve_far_field(
     # Why: Parseval's theorem shares the power out over k^2 / 4 pi^2 times the solid
     # Why: angle.
     emitted = np.sum(abs(near) ** 2) * dx * dy
-    density = (peak * coefficients.wavenumber / math.tau) ** 2 / emitted
+    density = (peak * k * medium / math.tau) ** 2 / emitted * medium / outer
     share = side_loss / mode._lost if mode.surface_loss > 0 else math.nan
     power = np.sum(abs(near) ** 2, axis=0)
     spread, covariance = [], []

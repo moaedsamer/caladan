@@ -1,0 +1,2 @@
+# Keep the entries of both branches. tools/lint.py rejects duplicates and bad headings.
+CHANGELOG.md merge=union

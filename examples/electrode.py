@@ -45,10 +45,10 @@ def sweep(diameters, **options):
 
 if __name__ == "__main__":
     diameters = np.array([100, 150, 200, 250, 300, 425]) * 1e-6
-    print("diameter (um)  loss (1/cm)  absorbed (1/cm)  margin (1/cm)")
+    print("diameter (um)  power loss (1/cm)  absorbed (1/cm)  margin (1/cm)")
     for diameter, result in zip(diameters, sweep(diameters), strict=True):
         mode = result.modes[0]
         print(
-            f"{diameter * 1e6:13.0f}  {mode.power_loss / 100:11.2f}"
+            f"{diameter * 1e6:13.0f}  {mode.power_loss / 100:17.2f}"
             f"  {mode.absorption_loss / 100:15.2f}  {result.margin / 100:13.2f}"
         )
