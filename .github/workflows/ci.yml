@@ -72,7 +72,7 @@ jobs:
             echo "OPENBLAS_CORETYPE=Haswell" >> "$GITHUB_ENV"
           fi
           echo "OPENBLAS_VERBOSE=2" >> "$GITHUB_ENV"
-      - run: python -X faulthandler -m unittest discover -s tests -v
+      - run: python tools/test.py
 
   package:
     name: Built package
@@ -92,7 +92,6 @@ jobs:
       # The only job with every optional test dependency, so no test may skip here.
       - run: python -m pip install dist/*.whl gdstk==1.0.3 matplotlib==3.11.2
       - name: Test the wheel outside the source tree without skips
-        shell: bash
         env:
           MPLBACKEND: Agg
         run: |
@@ -100,11 +99,7 @@ jobs:
           cp -r tests benchmarks examples tools README.md "$RUNNER_TEMP/check"
           cd "$RUNNER_TEMP/check"
           python -c "import caladan; print(caladan.__file__); assert 'site-packages' in caladan.__file__"
-          python -m unittest discover -s tests -v 2>&1 | tee tests.log
-          if grep "\.\.\. skipped" tests.log; then
-            echo "::error::Install the missing dependency in this job so that these tests run"
-            exit 1
-          fi
+          python tools/test.py --no-skips
 
   required:
     name: PR checks

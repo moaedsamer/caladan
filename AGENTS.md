@@ -5,12 +5,12 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to prepare a change and the [REA
 ## Checks
 
 ```sh
-python -m unittest discover -s tests -p "test_mode.py"   # quick, a few seconds
-python -m unittest discover -s tests                     # everything, 2 to 5 minutes
-python tools/check.py                                    # format, lint and types, as in CI
+python tools/check.py               # format, lint and types, as in CI
+python tools/test.py test_mode.py   # chosen files
+python tools/test.py                # everything, on all cores
 ```
 
-Set `OPENBLAS_NUM_THREADS=1` when several runs share a machine.
+Pass `-j 4` to use fewer cores on a shared machine.
 
 ## Rules that are easy to break
 
