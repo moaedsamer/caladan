@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 import caladan as cal
-from benchmarks.rcwa import band_edges, contrast, surface
+from benchmarks.rcwa import band_edges, bands, contrast, surface
 from benchmarks.rcwa import frequency as study
 from benchmarks.records import table
 
@@ -37,6 +37,59 @@ class SurfaceTests(unittest.TestCase):
     def test_rcwa_has_converged(self):
         coarse, fine = (column("grcwa", orders, "q") for orders in ("49", "101"))
         np.testing.assert_allclose(coarse, fine, rtol=0.02)
+
+
+class BandTests(unittest.TestCase):
+    rows = table(Path("benchmarks/rcwa/bands.csv"))
+
+    def pairs(self, index):
+        """Yield the wavevector and (frequency, loss) of Caladan and of RCWA."""
+
+        def key(row):
+            return tuple(row[x] for x in ("hole", "index", "direction", "q", "band"))
+
+        ours = {key(r): r for r in self.rows if r["solver"] == "caladan"}
+        for row in self.rows:
+            # Why: A poor fit does not locate the pole.
+            if (row["setting"], row["index"]) == ("101", index) and (
+                float(row["fit_error"]) <= 0.01
+            ):
+                yield (
+                    float(row["q"]),
+                    *(
+                        (float(r["frequency"]), float(r["loss"]))
+                        for r in (ours[key(row)], row)
+                    ),
+                )
+
+    def test_bands_near_gamma(self):
+        for index, shift, ratio in (("2.5", 2.1e-4, 1.19), ("3.0", 7e-5, 1.06)):
+            compared = 0
+            for q, ours, rcwa in self.pairs(index):
+                if q <= 0.01:
+                    self.assertAlmostEqual(ours[0], rcwa[0], delta=shift)
+                    if rcwa[1] > 4e-5:
+                        self.assertLess(ours[1] / rcwa[1], ratio)
+                        self.assertGreater(ours[1] / rcwa[1], 1 / ratio)
+                    else:
+                        self.assertAlmostEqual(ours[1], rcwa[1], delta=8.1e-6)
+                    compared += 1
+            self.assertGreater(compared, 85)
+
+    def test_caladan_rows_are_current(self):
+        reference, found = bands.caladan("ET", 3.0, "M")
+        recorded = iter(
+            r
+            for r in self.rows
+            if (r["solver"], r["hole"], r["index"], r["direction"])
+            == ("caladan", "ET", "3.0", "M")
+        )
+        for modes in found:
+            for mode in modes:
+                row = next(recorded)
+                frequency, loss = bands.numbers(mode, reference)
+                self.assertAlmostEqual(frequency, float(row["frequency"]), delta=2e-6)
+                self.assertAlmostEqual(loss / float(row["loss"]), 1, delta=2e-3)
 
 
 class ContrastTests(unittest.TestCase):

@@ -25,7 +25,7 @@ from benchmarks.liang_2011 import run as liang_2011
 from benchmarks.liang_2012 import beam, beam_figure, refinement, spectrum, thresholds
 from benchmarks.liu_2012 import run as liu
 from benchmarks.meep_2d import compare as meep_2d
-from benchmarks.rcwa import band_edges, surface
+from benchmarks.rcwa import band_edges, bands, surface
 from benchmarks.records import table
 from benchmarks.size_scaling import scaling
 from benchmarks.wenzel_2025 import hole_burning, linewidth
@@ -295,6 +295,13 @@ def records() -> list[Record]:
                 "caladan_real": lambda row: row["cwt3d_real"],
                 "caladan_imag": lambda row: row["cwt3d_imag"],
             },
+        ),
+        Record(
+            "rcwa/bands.csv",
+            lambda: printed(bands.write_caladan),
+            ("hole", "index", "direction", "q", "band", "solver", "setting"),
+            {"frequency": (2e-6, 0), "loss": (1e-9, 2e-3)},
+            solver="solver",
         ),
         Record(
             "yoshida_2023/devices.csv",

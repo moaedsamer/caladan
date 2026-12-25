@@ -63,10 +63,17 @@ class PeriodicMode:
 def solve_periodic(
     coefficients: Coupling | np.ndarray,
     reference: BraggReference,
+    wavevector: tuple[float, float] = (0.0, 0.0),
 ) -> tuple[PeriodicMode, ...]:
     """Solve for δ − iα in inverse metres, ordered by increasing frequency.
 
     Matrix rows, columns and mode amplitudes are ordered Rx, Sx, Ry, Sy.
+
+    wavevector is the in-plane Bloch wavevector (kx, ky) from the Γ point, in rad/m.
+    Each wave then has the detuning by which its own wavevector is longer than at Γ.
+    The coupling and the guided mode keep their values at Γ, so this holds only
+    close to it: up to about 0.01 · 2π/a, or 2° in air, for the lasers in
+    benchmarks/rcwa.
     """
     _positive(reference.omega, "Bragg angular frequency")
     _positive(reference.group_index, "group index")
@@ -78,6 +85,7 @@ def solve_periodic(
     matrix = np.asarray(coefficients, dtype=complex)
     if matrix.shape != (4, 4) or not np.isfinite(matrix).all():
         raise ValueError("expected a finite 4 × 4 coupling matrix")
+    matrix = matrix + np.diag(_stretch(wavevector, reference.mode.beta))
     values, vectors = np.linalg.eig(matrix)
     if np.linalg.matrix_rank(vectors) < 4:
         raise ValueError("expected four numerically linearly independent eigenvectors")
@@ -93,6 +101,33 @@ def solve_periodic(
         omega = reference.omega + c * value.real / reference.group_index
         modes.append(PeriodicMode(label, v, omega, value.real, -value.imag, residual))
     return tuple(modes)
+
+
+def _stretch(wavevector, beta: float) -> np.ndarray:
+    """Return how much longer the wavevectors of Rx, Sx, Ry and Sy are than beta."""
+    q = np.asarray(wavevector, dtype=float)
+    if q.shape != (2,) or not np.all(abs(q) < beta / 4):
+        raise ValueError("wavevector must be a pair (kx, ky) close to the Γ point")
+    along = np.array([q[0], -q[0], q[1], -q[1]])
+    square = q @ q
+    # Why: The difference of two almost equal lengths would lose digits.
+    return (2 * beta * along + square) / (
+        np.sqrt(beta**2 + 2 * beta * along + square) + beta
+    )
+
+
+def solve_bands(
+    coefficients: Coupling | np.ndarray,
+    reference: BraggReference,
+    path: Iterable[tuple[float, float]],
+) -> list[tuple[PeriodicMode, ...]]:
+    """Follow the four bands along a path of wavevectors (kx, ky) in rad/m.
+
+    Return the four modes at each point, where each position follows one band, as in
+    track_modes. The first point is ordered by frequency. See solve_periodic for the
+    range in which the bands hold.
+    """
+    return track_modes(solve_periodic(coefficients, reference, q) for q in path)
 
 
 def _subspaces(modes: Sequence[PeriodicMode]) -> list[tuple[list[int], np.ndarray]]:

@@ -65,6 +65,7 @@ def others(guide, reference, mode, beam):
         ),
         "saved": cal.SavedResults({"mode": mode}, guide, {"cutoff": 2}, "0.1.0"),
         "coefficients": cal.CouplingCoefficients(1.0, 2j, 3.0, 4j, 5.0, 3.1),
+        "sensitivity": cal.Sensitivity(1.0, -1.0, 2.0, 0.5),
     }
 
 
