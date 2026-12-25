@@ -60,13 +60,18 @@ def main(arguments=None):
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--no-skips", action="store_true", help="fail on a skip")
     options = parser.parse_args(arguments)
-    files = {path.name: path for path in sorted((ROOT / "tests").glob("test_*.py"))}
+    tests_dir = ROOT / "tests"
+    pattern = "test_*.py"
+    files = {path.name: path for path in sorted(tests_dir.glob(pattern))}
     if unknown := set(options.names) - set(files):
         parser.error(f"unknown test files {', '.join(sorted(unknown))}")
     names = options.names or [
         *(name for name in SLOW if name in files),
         *(name for name in files if name not in SLOW),
     ]
+    if not names:
+        print(f"FAILED no test files matching {pattern} in {tests_dir}")
+        return True
     start, failed = time.perf_counter(), []
     with ThreadPoolExecutor(options.jobs) as pool:
         for name, code, output, seconds in pool.map(run, map(files.get, names)):

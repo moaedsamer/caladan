@@ -49,6 +49,34 @@ class RunnerTests(unittest.TestCase):
         code, output = self.run_files(a="pass\ndel T")
         self.assertTrue(code)
 
+    def test_empty_discovery_fails_and_single_file_succeeds(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            tests_dir = root / "tests"
+            tests_dir.mkdir()
+            output = io.StringIO()
+            with mock.patch.object(runner, "ROOT", root), redirect_stdout(output):
+                code = runner.main(["-j", "2"])
+            self.assertTrue(code)
+            self.assertIn(str(tests_dir), output.getvalue())
+            self.assertIn("test_*.py", output.getvalue())
+
+            stderr = io.StringIO()
+            with (
+                mock.patch.object(runner, "ROOT", root),
+                redirect_stderr(stderr),
+                self.assertRaises(SystemExit),
+            ):
+                runner.main(["-j", "2", "test_missing.py"])
+            self.assertIn("unknown test files test_missing.py", stderr.getvalue())
+
+            (tests_dir / "test_a.py").write_text(CASE.format("pass"))
+            output = io.StringIO()
+            with mock.patch.object(runner, "ROOT", root), redirect_stdout(output):
+                code = runner.main(["-j", "2"])
+            self.assertFalse(code)
+            self.assertIn("1 files", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
