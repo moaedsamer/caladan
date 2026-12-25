@@ -13,9 +13,12 @@ from .geometry import (
     Ellipse,
     Structure,
     Vector,
+    _cross,
+    _enters,
     _integer,
     _positive,
     _self_intersects,
+    _translations,
     _vector,
 )
 
@@ -64,6 +67,7 @@ def write_gds(
     the hole. Their boundary is off by less than 4 / segments^2 of the radius.
     Triangles and polygons keep their vertices.
 
+    Reject a grid that joins two previously separate polygon outlines.
     Check minimum hole size and gaps, the number of vertices the mask shop accepts and
     its database unit. The file has no correction for etch bias or proximity.
     """
@@ -82,6 +86,7 @@ def write_gds(
     half = np.array(sides) / 2
     corner, pitch = _placement(structure.lattice, origin, unit)
     cells, references, count = [], [], 0
+    placements: list[tuple[np.ndarray, np.ndarray, list[_Run]]] = []
     for number, group in enumerate(groups):
         if boundary == "cells":
             low, high = -half, half
@@ -99,6 +104,10 @@ def write_gds(
         found = len(group) * sum(run.columns * run.rows for run in runs)
         if not found:
             continue
+        placements.extend(
+            (p / unit, q.astype(float), runs)
+            for p, q in zip(group, polygons, strict=True)
+        )
         count += found
         name = f"CELL{number}"
         cells.append(_cell(name, [_boundary(p, layer, datatype) for p in polygons]))
@@ -106,6 +115,7 @@ def write_gds(
             references += _references(name, run, corner, pitch)
     if not count:
         raise ValueError("no hole fits in the cavity")
+    _check_gaps(placements, structure.lattice, corner, pitch, unit)
     data = [
         _record(0x0002, struct.pack(">h", 600)),
         _record(0x0102, _DATES),
@@ -221,6 +231,65 @@ def _placement(lattice, origin, unit):
         return _integers(start + i * pitch[0] + j * pitch[1])
 
     return corner, pitch
+
+
+def _meet(p, q):
+    """True for overlapping polygons or a vertex on the other boundary."""
+    if np.any(p.max(axis=0) < q.min(axis=0)) or np.any(q.max(axis=0) < p.min(axis=0)):
+        return False
+    for points, outline in ((p, q), (q, p)):
+        edge = np.roll(outline, -1, axis=0) - outline
+        gap = points[:, None] - outline
+        along = np.sum(gap * edge, axis=-1)
+        on = (along >= 0) & (along <= np.sum(edge * edge, axis=-1))
+        if np.any(on & (_cross(gap, edge) == 0)) or _enters(points, outline):
+            return True
+    return False
+
+
+def _separations(first, second, offset, corner, pitch):
+    """Yield actual rounded separations of cells present in both run lists."""
+    di, dj = offset
+    for a in first:
+        for b in second:
+            x = max(a.i, b.i - di)
+            y = max(a.j, b.j - dj)
+            stop_x = min(a.i + a.columns, b.i + b.columns - di)
+            stop_y = min(a.j + a.rows, b.j + b.rows - dj)
+            # Why: Moving both cells by a whole pitch preserves their separation.
+            for j in range(y, min(y + 1, stop_y) if np.any(pitch[1]) else stop_y):
+                for i in range(x, min(x + 1, stop_x) if np.any(pitch[0]) else stop_x):
+                    yield corner(i + di, j + dj) - corner(i, j)
+
+
+def _check_gaps(placements, lattice, corner, pitch, unit):
+    basis = np.array([lattice.a1, lattice.a2]).T / unit
+    u, v = lattice._reduced_basis()
+    for i, (p, rounded, first) in enumerate(placements):
+        for j, (q, other, second) in enumerate(placements[i:], i):
+            delta = q.mean(axis=0) - p.mean(axis=0)
+            # Why: Independently rounded origins change relative placement
+            # Why: by at most one database unit along either axis.
+            reach = sum(np.max(np.hypot(*(a - a.mean(axis=0)).T)) for a in (p, q)) + 3
+            for shift in _translations(u, v, tuple(delta * unit), reach * unit):
+                t = np.array(shift) / unit
+                di, dj = np.rint(np.linalg.solve(basis, t)).astype(int)
+                if i == j and (di, dj) <= (0, 0):
+                    continue
+                if np.any(rounded.max(axis=0) < other.min(axis=0) + t - 1) or np.any(
+                    other.max(axis=0) + t + 1 < rounded.min(axis=0)
+                ):
+                    continue
+                checked = set()
+                for offset in _separations(first, second, (di, dj), corner, pitch):
+                    key = tuple(offset)
+                    if key in checked:
+                        continue
+                    checked.add(key)
+                    if _meet(rounded, other + offset) and not _meet(p, q + t):
+                        raise ValueError(
+                            "rounding closes a gap between holes; use a smaller unit"
+                        )
 
 
 def _references(name, run, corner, pitch) -> list[bytes]:

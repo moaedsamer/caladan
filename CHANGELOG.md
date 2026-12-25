@@ -10,6 +10,9 @@
 
 ### Added
 
+- Run `python tools/check_release.py v0.1.0` with a candidate tag to check release metadata locally before tagging.
+- Resume interrupted benchmark comparisons from completed records with `--checkpoint-dir`.
+- Use `python tools/test.py --timeout 120` to limit each test file to 120 seconds. The default remains unlimited.
 - Include refraction and angle-dependent reflection with `solve_far_field(mode, structure=structure)`, and choose the observation medium with `medium`. Light from an AlGaAs cladding loses 29% of its power at an air surface. ([#195](https://github.com/oakb1ack/caladan/issues/195))
 - Compute Ex, Ey and Hz inside one cell with `solve_cell_field`, split into the four guided waves, the radiation and the higher orders. [`examples/cell_field.py`](examples/cell_field.py) plots the four band-edge modes. ([#102](https://github.com/oakb1ack/caladan/issues/102))
 - Estimate device-to-device variation in threshold power loss, wavelength and mode margin with [`examples/fabrication/tolerances.py`](examples/fabrication/tolerances.py). ([#97](https://github.com/oakb1ack/caladan/issues/97))
@@ -27,7 +30,17 @@
 
 ### Fixed
 
+- The import check reads dependency names from TOML even when requirements use extras, markers or single quotes.
+- The reproducibility check now reports explicit `None` seeds passed to `default_rng`.
+- The loss label check now recognizes inverse metres and centimetres written with superscripts or caret notation.
+- A malformed Python file now gets a located syntax diagnostic without hiding errors in other files.
+- `tools/test.py` fails when it finds no test files. ([#296](https://github.com/oakb1ack/caladan/issues/296))
+- The test runner prints completed files immediately and keeps the original order in the final rerun command.
+- The Markdown checker validates local files and headings linked through reference definitions.
+- A failed `save_results` write preserves the previous archive. Successful saves replace the destination file. ([#284](https://github.com/oakb1ack/caladan/issues/284))
+- The Markdown link checker now accepts numbered links to repeated headings such as `#results-1`.
 - `solve_lasing` no longer fails with "no counterpart on the coarse grid" for a mode that is resolved only on the finer grid.
+- `write_gds` rejects rounding that joins separate hole outlines. Reduce the database unit to keep the gap open. ([#230](https://github.com/oakb1ack/caladan/issues/230))
 - A structure, reference and coupling of different devices now raise `ValueError` in `solve_periodic`, `solve_threshold_gain`, `solve_light_current`, `solve_linewidth`, `solve_operating_point` and `solve_mode_limit`. Before, a wrong structure could change the threshold gain by a factor of two without a warning. Pass the structure that the reference was solved for.
 
 ## 0.1.0 - 2026-12-22

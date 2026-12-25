@@ -4,6 +4,7 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 from stacks import PERIOD, liang_2011
@@ -49,6 +50,22 @@ class StorageTests(unittest.TestCase):
             structure=structure or self.guide,
             settings=self.settings if settings is None else settings,
         )
+
+    def test_failed_replacement_keeps_previous_results(self):
+        def interrupted(file, **entries):
+            file.write(b"partial archive")
+            raise OSError("disk full")
+
+        self.save(results={"iteration": 1})
+        with (
+            patch.object(np, "savez_compressed", interrupted),
+            self.assertRaisesRegex(OSError, "disk full"),
+        ):
+            self.save(results={"iteration": 2})
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        self.assertEqual(cal.load_results(self.path).results, {"iteration": 1})
+        self.save(results={"iteration": 3})
+        self.assertEqual(cal.load_results(self.path).results, {"iteration": 3})
 
     def assert_same(self, a, b):
         self.assertIs(type(a), type(b))

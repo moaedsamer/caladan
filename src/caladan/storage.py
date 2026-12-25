@@ -8,6 +8,8 @@ import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
 from importlib.metadata import version
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import numpy as np
@@ -107,7 +109,10 @@ def save_results(
     {"cutoff": 10, "sections": 28}. Results do not remember them, so list every one
     that differs from its default.
 
-    The path is used as given. Arrays are stored under readable names such as
+    Write a temporary file in the destination directory and atomically replace
+    the exact path on success. A failed write preserves the previous archive.
+    Replacement creates a new file and replaces a symlink itself.
+    Arrays are stored under readable names such as
     mode.fields. The entry "metadata" is JSON text with everything else, including the
     units, the format version and the version of Caladan.
     """
@@ -133,8 +138,15 @@ def save_results(
     text = np.array(json.dumps(metadata, allow_nan=False))
     entries: dict[str, Any] = {"metadata": text, **writer.arrays}
     # Why: NumPy adds a suffix to a path but not to an open file.
-    with open(path, "wb") as file:
-        np.savez_compressed(file, **entries)
+    destination = Path(path)
+    file = NamedTemporaryFile(dir=destination.parent, delete=False)
+    temporary = Path(file.name)
+    try:
+        with file:
+            np.savez_compressed(file, **entries)
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def load_results(path) -> SavedResults:

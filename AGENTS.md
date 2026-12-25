@@ -5,12 +5,22 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to prepare a change and the [REA
 ## Checks
 
 ```sh
-python tools/check.py               # format, lint and types, as in CI
+python tools/check.py --fix         # format, then lint and types, as in CI
 python tools/test.py test_mode.py   # chosen files
 python tools/test.py                # everything, on all cores
 ```
 
 Pass `-j 4` to use fewer cores on a shared machine.
+
+## Worktrees
+
+Give each worktree its own environment. With one from another checkout, `python -m benchmarks`, the examples and your own scripts silently run that checkout's code. Only `tools/test.py` always tests the files beside it.
+
+```sh
+git fetch origin && git worktree add ../caladan-123 -b fix/name origin/main
+cd ../caladan-123 && uv venv && uv pip install -e . -r tools/requirements.txt
+source .venv/bin/activate
+```
 
 ## Rules that are easy to break
 
@@ -18,6 +28,7 @@ Pass `-j 4` to use fewer cores on a shared machine.
 - Coupled waves are ordered Rx, Sx, Ry, Sy.
 - α in a finite eigenvalue (δ − iα)L is an amplitude loss. The power loss is 2α. Name the one you report.
 - One problem per PR, with a changelog entry for each user-visible change. Check open PRs and issue comments first, because someone may already be working on it.
+- `main` accepts only up-to-date branches and has no auto-merge. Merge one PR at a time, then update the next and wait for **PR checks**.
 
 ## Known traps
 

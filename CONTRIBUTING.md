@@ -34,7 +34,7 @@ python tools/check.py
 python tools/test.py
 ```
 
-Use `ruff format .` to apply formatting and inspect the diff. Add a single entry under **Unreleased** in the [changelog](CHANGELOG.md) for each user-visible change. Describe the impact and, for breaking changes, how users should update their code. Internal cleanup and CI-only changes can skip an entry.
+Use `python tools/check.py --fix` to apply formatting and safe fixes, and inspect the diff. Add a single entry under **Unreleased** in the [changelog](CHANGELOG.md) for each user-visible change. Describe the impact and, for breaking changes, how users should update their code. Internal cleanup and CI-only changes can skip an entry.
 
 Open a pull request targeting `main`. Include enough information for a reviewer to reproduce the result. Call out any untested cases. Incomplete verification or unexplained changes can delay review. Resolve review conversations and wait for the required **PR checks** before merging.
 
@@ -47,6 +47,16 @@ Prefer names and tests over narration, change history, and workaround notes. Kee
 `tools/check.py` runs Ruff, mypy and `tools/lint.py`, as CI does. When a review or a failure shows a mistake that a program can detect, add a rule to `tools/lint.py` with a message that says how to fix it and a test in `tests/test_lint.py`, not a sentence in `AGENTS.md`. First check that the rule catches the original mistake and passes on `main`.
 
 ## Release a version
+
+Before tagging, run the read-only check from the repository root with Python 3.11 or later in a release environment. Replace the example tag with the candidate. The check reads local files only and does not need registry credentials or an existing tag.
+
+```sh
+python -m pip install PyYAML
+python -m unittest tools.test_check_release
+python tools/check_release.py v0.1.0
+```
+
+The tag must match the project and citation versions. The first release below Unreleased must match that version and the citation date. The release workflow separately verifies the installed distribution.
 
 1. For the first release, enable [Zenodo archiving](https://zenodo.org/account/settings/github/) for `oakb1ack/caladan`. Configure [TestPyPI](https://test.pypi.org/manage/account/publishing/) and [PyPI](https://pypi.org/manage/account/publishing/) pending publishers for project `caladan`, owner `oakb1ack`, repository `caladan`, workflow `release.yml` and environments `testpypi` and `pypi` respectively. Restrict both GitHub environments to release tags and require approval for `pypi`.
 2. In a release PR, match the version in `pyproject.toml` and `CITATION.cff`, add the release date to the citation and move the changelog entries under `## 0.1.0 - YYYY-MM-DD` below an empty Unreleased heading. Update the installation instructions for PyPI. Replace the example version and date with the actual ones.

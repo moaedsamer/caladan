@@ -16,6 +16,7 @@ import numpy as np
 from scipy.optimize import least_squares, minimize_scalar
 
 import caladan as cal
+from benchmarks.export import s4_simulation
 from benchmarks.fan_2002.run import HERE as FAN
 from benchmarks.fan_2002.run import caladan_modes
 from benchmarks.records import table, write
@@ -48,29 +49,7 @@ def guide(a=1e-6):
 @lru_cache
 def _simulation(requested, method="pol"):
     """Translate the Caladan structure into S4 inputs in units of the period."""
-    import S4
-
-    structure = guide()
-    a = math.hypot(*structure.lattice.a1)
-    (layer,) = structure.layers
-    hole = layer.pattern
-    sim = S4.New(Lattice=((1, 0), (0, 1)), NumBasis=requested)
-    exterior = structure.epsilon_at(math.inf).real
-    for name, epsilon in (
-        ("exterior", exterior),
-        ("slab", layer.material.epsilon.real),
-        ("hole", hole.material.epsilon.real),
-    ):
-        sim.SetMaterial(Name=name, Epsilon=epsilon)
-    sim.AddLayer(Name="incident", Thickness=0, Material="exterior")
-    sim.AddLayer(Name="film", Thickness=layer.thickness / a, Material="slab")
-    sim.SetRegionCircle(
-        Layer="film",
-        Material="hole",
-        Center=(hole.center[0] / a, hole.center[1] / a),
-        Radius=hole.radius / a,
-    )
-    sim.AddLayer(Name="exit", Thickness=0, Material="exterior")
+    sim = s4_simulation(guide(), requested)
     sim.SetExcitationPlanewave(IncidenceAngles=(0, 0), sAmplitude=1, pAmplitude=0)
     if method == "pol":
         sim.SetOptions(PolarizationDecomposition=True)
