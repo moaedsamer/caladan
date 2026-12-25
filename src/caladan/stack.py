@@ -55,10 +55,12 @@ class _Stack:
         cls,
         structure: Structure,
         wavelength: float,
-        transverse: complex = 0.0,
+        transverse: complex | np.ndarray = 0.0,
         magnetic: bool = False,
     ) -> _Stack:
-        """transverse is the wavenumber along the layers (rad/m).
+        """transverse is the wavenumber along the layers (rad/m), or a 1-D array.
+
+        With an array, q, up and down have one column for each of its values.
 
         Waves are TE, or TM if magnetic is true. Amplitudes are those of the electric
         field along the layers in both cases.
@@ -69,6 +71,7 @@ class _Stack:
             raise ValueError("relative permittivity cannot be zero")
         if np.any(epsilon[[0, -1]].imag != 0) or np.any(epsilon[[0, -1]].real < 0):
             raise ValueError("the outer media must be lossless and transparent")
+        epsilon = epsilon.reshape(-1, *[1] * np.ndim(transverse))
         square = (math.tau / wavelength) ** 2 * epsilon - transverse**2
         q = np.sqrt(square)
         # Why: The passive root decays along its direction of travel.
@@ -173,7 +176,7 @@ class _Stack:
 
 def _reflections(q, widths, admittance):
     """Return the reflection seen from the end of each medium, looking onward."""
-    seen = np.zeros(len(q), complex)
+    seen = np.zeros(np.shape(q), complex)
     for j in range(len(q) - 2, -1, -1):
         y, z = admittance[j], admittance[j + 1]
         interface = (y - z) / (y + z)

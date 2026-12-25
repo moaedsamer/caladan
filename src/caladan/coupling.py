@@ -310,16 +310,7 @@ def _solve_coupling(
     if not repeated or not cutoff or zero_contrast:
         return coupling
 
-    bottoms = [sum(layer.thickness for layer in layers[:i]) for i in films]
-    scattering = _Scattering(
-        structure,
-        exterior,
-        [i + 1 for i in films],
-        k,
-        beta,
-        lambda i, z: ref.mode.field(bottoms[i] + z),
-        order,
-    )
+    scattering = _scattering(structure, exterior, films, ref, order)
     cutoffs = [cutoff]
     if extrapolate:
         cutoffs += [n for n in (cutoff // 2, cutoff // 4) if n]
@@ -359,6 +350,20 @@ def _solve_coupling(
         upward=upward,
         downward=downward,
         repeated=matrix - direct - radiation - coupling.higher,
+    )
+
+
+def _scattering(structure, exterior, films, ref, order):
+    """Return the solver for light that the patterned films scatter repeatedly."""
+    bottoms = [sum(layer.thickness for layer in structure.layers[:i]) for i in films]
+    return _Scattering(
+        structure,
+        exterior,
+        [i + 1 for i in films],
+        ref.omega / c,
+        math.tau / math.hypot(*structure.lattice.a1),
+        lambda i, z: ref.mode.field(bottoms[i] + z),
+        order,
     )
 
 
