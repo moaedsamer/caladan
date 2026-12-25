@@ -15,6 +15,7 @@ from scipy.constants import c
 
 import caladan as cal
 from benchmarks.liang_2011.run import device
+from benchmarks.quality import radiative_q
 from benchmarks.rcwa.resonance import evanescent, pattern, pole
 
 PERIOD = 295e-9
@@ -72,15 +73,11 @@ def caladan(hole, index, cutoff=None):
     """Return the modes with their frequencies and Q."""
     structure = guide(hole, index)
     reference = cal.solve_bragg(structure)
-    modes = cal.solve_periodic(cal.solve_coupling(structure, cutoff=cutoff), reference)
-    results = []
-    for mode in modes:
-        k = mode.omega / c
-        # Why: Light is lost in time at the power loss times the group velocity.
-        rate = mode.power_loss / reference.group_index
-        q = k / rate if rate * PERIOD > 1e-12 else math.inf
-        results.append((mode, k * PERIOD / math.tau, q))
-    return results
+    terms = cal.solve_coupling(structure, cutoff=cutoff)
+    return [
+        (mode, mode.omega * PERIOD / math.tau / c, radiative_q(mode, reference, terms))
+        for mode in cal.solve_periodic(terms, reference)
+    ]
 
 
 def rcwa(job):

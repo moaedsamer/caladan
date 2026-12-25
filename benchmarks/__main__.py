@@ -16,6 +16,7 @@ from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from benchmarks.cell_field import run as cell_field
 from benchmarks.cwt3d import run as cwt3d
 from benchmarks.fan_2002 import run as fan
 from benchmarks.gehrsitz_2000 import run as gehrsitz
@@ -30,9 +31,11 @@ from benchmarks.size_scaling import scaling
 from benchmarks.wenzel_2025 import hole_burning, linewidth
 from benchmarks.wenzel_2025 import run as wenzel
 from benchmarks.wenzel_2025 import thresholds as wenzel_thresholds
+from benchmarks.yoshida_2023 import run as yoshida
 
 HERE = Path(__file__).parent
 EXTERNAL = {
+    "cell_field": "Meep",
     "cerjan_2019": "Meep",
     "cwt3d": "cwt3d",
     "fan_2002": "Meep",
@@ -301,6 +304,22 @@ def records() -> list[Record]:
             solver="solver",
         ),
         Record(
+            "yoshida_2023/devices.csv",
+            yoshida.devices,
+            ("device", "model"),
+            {
+                "band_a": (2e-3, 0),
+                "band_other": (0, 1e-3),
+                "loss": (2e-3, 0),
+                "margin": (2e-3, 0),
+                "width_deg": (2e-4, 0),
+            },
+            {
+                "loss": lambda row: row["formula_loss"],
+                "margin": lambda row: row["formula_margin"],
+            },
+        ),
+        Record(
             "rcwa/surface.csv",
             lambda: printed(surface.write_caladan),
             ("solver", "setting", "cladding_nm"),
@@ -325,6 +344,18 @@ def records() -> list[Record]:
                 for name in ("frequency", "q")
             },
             solver="solver",
+        ),
+        Record(
+            "cell_field/results.csv",
+            lambda: printed(cell_field.main),
+            ("mode", "cutoff"),
+            {
+                "frequency": (2e-6, 0),
+                "inverse_q": (2e-7, 2e-3),
+                **dict.fromkeys(
+                    ("guided", "with_radiative", "with_higher", "total"), (2e-4, 0)
+                ),
+            },
         ),
         Record(
             "meep_2d/results.csv",
