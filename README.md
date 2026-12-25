@@ -84,6 +84,8 @@ The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits
 
 ![Wavelength, power loss, mode margin and beam width versus cavity size for four filling fractions](docs/images/design.png)
 
+The [constrained search](examples/optimization) compares a grid with three local optimizations and checks whether the improvement survives numerical refinement and fabrication offsets.
+
 ## Conventions
 
 - Lengths are in metres. Layers run bottom to top.
