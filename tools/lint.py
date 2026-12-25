@@ -129,13 +129,13 @@ def dependencies(path):
     return set(re.findall(r'"([\w-]+)', listed[1]))
 
 
-def python_errors(path, library):
+def python_errors(path, declared=None):
+    """Yield violations. declared holds the dependencies of a library file."""
     yield from comments(path)
     rules = [array_equality, random_starts]
     if path.parent != ROOT / "tests":
         rules.append(loss_labels)
-    if library:
-        declared = dependencies(ROOT / "pyproject.toml")
+    if declared is not None:
         rules += [integer_types, partial(undeclared, declared=declared)]
     for node in ast.walk(ast.parse(path.read_bytes())):
         for rule in rules:
@@ -206,6 +206,7 @@ def changelog_errors(path):
 
 
 def project_errors():
+    declared = dependencies(ROOT / "pyproject.toml")
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT,
@@ -219,7 +220,9 @@ def project_errors():
         if not path.is_file():
             continue
         if path.suffix == ".py":
-            yield from python_errors(path, library=name.startswith("src/"))
+            yield from python_errors(
+                path, declared if name.startswith("src/") else None
+            )
         elif path.suffix == ".md":
             yield from broken_links(path)
     yield from changelog_errors(ROOT / "CHANGELOG.md")

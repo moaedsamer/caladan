@@ -58,8 +58,8 @@ class LintTests(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(len(self.messages(lint.integer_types, source)), count)
         path = self.write("example.py", "isinstance(n, int)\n")
-        self.assertEqual(len(list(lint.python_errors(path, library=True))), 1)
-        self.assertEqual(list(lint.python_errors(path, library=False)), [])
+        self.assertEqual(len(list(lint.python_errors(path, declared=set()))), 1)
+        self.assertEqual(list(lint.python_errors(path)), [])
 
     def test_random_starts_are_fixed(self):
         for source, count in (
