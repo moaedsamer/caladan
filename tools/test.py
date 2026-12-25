@@ -60,6 +60,8 @@ def main(arguments=None):
     parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     parser.add_argument("--no-skips", action="store_true", help="fail on a skip")
     options = parser.parse_args(arguments)
+    if options.jobs is not None and options.jobs < 1:
+        parser.error("--jobs must be at least 1")
     files = {path.name: path for path in sorted((ROOT / "tests").glob("test_*.py"))}
     if unknown := set(options.names) - set(files):
         parser.error(f"unknown test files {', '.join(sorted(unknown))}")

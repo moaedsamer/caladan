@@ -49,6 +49,32 @@ class RunnerTests(unittest.TestCase):
         code, output = self.run_files(a="pass\ndel T")
         self.assertTrue(code)
 
+    def test_worker_counts(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "tests").mkdir()
+            for name in ("a", "b"):
+                (root / "tests" / f"test_{name}.py").write_text(CASE.format("pass"))
+            for jobs in ("0", "-1", "-4"):
+                with self.subTest(jobs=jobs):
+                    stderr = io.StringIO()
+                    with (
+                        mock.patch.object(runner, "ROOT", root),
+                        mock.patch.object(runner.subprocess, "run") as run_process,
+                        redirect_stderr(stderr),
+                        self.assertRaises(SystemExit) as exited,
+                    ):
+                        runner.main(["-j", jobs])
+                    self.assertEqual(exited.exception.code, 2)
+                    self.assertIn("--jobs", stderr.getvalue())
+                    run_process.assert_not_called()
+
+            output = io.StringIO()
+            with mock.patch.object(runner, "ROOT", root), redirect_stdout(output):
+                code = runner.main(["-j", "1"])
+            self.assertFalse(code)
+            self.assertIn("2 files", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
