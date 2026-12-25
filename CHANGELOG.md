@@ -10,6 +10,7 @@
 
 ### Added
 
+- Estimate device-to-device variation in threshold power loss, wavelength and mode margin with [`examples/fabrication/tolerances.py`](examples/fabrication/tolerances.py). ([#97](https://github.com/oakb1ack/caladan/issues/97))
 - Follow the modes of finite cavities through a design sweep with `track_finite_modes`. It reports the loss rank, missing modes and ambiguous matches. `examples/track_modes.py` shows two modes that exchange their loss order. ([#202](https://github.com/oakb1ack/caladan/issues/202))
 - Compute the far field through the lower surface with `solve_far_field(mode, surface="lower")`. The upper surface stays the default. `Coupling.lower_waves` holds the emitted amplitudes. ([#203](https://github.com/oakb1ack/caladan/issues/203))
 - Read polarization maps and collect light over a cone with `FarField.stokes`. ([#198](https://github.com/oakb1ack/caladan/issues/198))
