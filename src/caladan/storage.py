@@ -2,7 +2,9 @@
 
 import json
 import math
+import tokenize
 import zipfile
+import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, is_dataclass
 from importlib.metadata import version
@@ -30,6 +32,20 @@ from .periodic import PeriodicMode
 
 FORMAT = "caladan-results"
 FORMAT_VERSION = 1
+# Why: NumPy passes on whatever its ZIP and header readers raise on damaged bytes.
+DAMAGED = (
+    zipfile.BadZipFile,
+    zlib.error,
+    tokenize.TokenError,
+    NotImplementedError,
+    AttributeError,
+    LookupError,
+    OSError,
+    SyntaxError,
+    TypeError,
+    ValueError,
+    EOFError,
+)
 UNITS = {
     "length": "m",
     "angular frequency": "rad/s",
@@ -126,22 +142,23 @@ def load_results(path) -> SavedResults:
 
     Every array and number is the one that was saved, to the last bit. Modes that
     shared one coupling share it again. Raise ValueError if the file is not one of
-    Caladan's or has another format version.
+    Caladan's, is damaged or has another format version.
     """
-    try:
-        # Why: np.load leaves a file it cannot read open.
-        with open(path, "rb") as source, np.load(source, allow_pickle=False) as file:
-            metadata = json.loads(str(file["metadata"][()]))
-            if metadata["format"] != FORMAT:
-                raise KeyError("format")
-            found = metadata["format_version"]
-            arrays = (
-                {name: file[name] for name in file.files}
-                if found == FORMAT_VERSION
-                else {}
-            )
-    except (zipfile.BadZipFile, KeyError, TypeError, ValueError, EOFError) as error:
-        raise ValueError(f"{path} is not a file of Caladan results") from error
+    # Why: np.load leaves a file it cannot read open.
+    with open(path, "rb") as source:
+        try:
+            with np.load(source, allow_pickle=False) as file:
+                metadata = json.loads(str(file["metadata"][()]))
+                if metadata["format"] != FORMAT:
+                    raise KeyError("format")
+                found = metadata["format_version"]
+                arrays = (
+                    {name: file[name] for name in file.files}
+                    if found == FORMAT_VERSION
+                    else {}
+                )
+        except DAMAGED as error:
+            raise ValueError(f"{path} is not a file of Caladan results") from error
     if found != FORMAT_VERSION:
         raise ValueError(
             f"{path} has format version {found}, and this version of Caladan reads "
@@ -149,14 +166,17 @@ def load_results(path) -> SavedResults:
             f"{metadata.get('caladan_version', 'of unknown version')}"
         )
     reader = _Reader(arrays)
-    for item in metadata["objects"]:
-        reader.build(item)
-    return SavedResults(
-        {name: reader.decode(value) for name, value in metadata["results"].items()},
-        reader.decode(metadata["structure"]),
-        reader.decode(metadata["settings"]),
-        metadata["caladan_version"],
-    )
+    try:
+        for item in metadata["objects"]:
+            reader.build(item)
+        return SavedResults(
+            {name: reader.decode(value) for name, value in metadata["results"].items()},
+            reader.decode(metadata["structure"]),
+            reader.decode(metadata["settings"]),
+            metadata["caladan_version"],
+        )
+    except (AttributeError, LookupError, TypeError) as error:
+        raise ValueError(f"{path} is damaged or incomplete") from error
 
 
 class _Writer:

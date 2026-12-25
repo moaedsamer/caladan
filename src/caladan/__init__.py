@@ -10,6 +10,7 @@ from .burning import (
     solve_operating_point,
 )
 from .carriers import CarrierMap, GainMedium, solve_carriers
+from .cell import CellField, solve_cell_field
 from .convergence import Convergence, Estimate, Study, check_convergence
 from .coupling import Coupling, solve_coupling
 from .finite import FiniteMode, solve_finite
@@ -53,6 +54,7 @@ __all__ = [
     "__version__",
     "BraggReference",
     "CarrierMap",
+    "CellField",
     "Circle",
     "Convergence",
     "Coupling",
@@ -89,6 +91,7 @@ __all__ = [
     "save_results",
     "solve_bragg",
     "solve_carriers",
+    "solve_cell_field",
     "solve_coupling",
     "solve_dispersive_bragg",
     "solve_far_field",

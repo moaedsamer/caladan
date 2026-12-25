@@ -8,6 +8,7 @@ import numpy as np
 
 import caladan as cal
 from benchmarks.liang_2012.device import structure
+from benchmarks.quality import radiative_q
 from benchmarks.rcwa import band_edges
 from benchmarks.records import table
 from caladan.coupling import _solve_coupling
@@ -20,9 +21,9 @@ def quality(hole, index, **settings):
     """Return the Q of modes A to D in the infinite crystal."""
     guide = band_edges.guide(hole, index)
     reference = cal.solve_bragg(guide)
-    modes = cal.solve_periodic(cal.solve_coupling(guide, **settings), reference)
-    scale = reference.omega / 299792458 * reference.group_index
-    return np.array([scale / max(mode.power_loss, 1e-9) for mode in modes])
+    terms = cal.solve_coupling(guide, **settings)
+    modes = cal.solve_periodic(terms, reference)
+    return np.array([radiative_q(mode, reference, terms) for mode in modes])
 
 
 class RepeatedScatteringTests(unittest.TestCase):

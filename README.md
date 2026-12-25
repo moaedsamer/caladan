@@ -13,8 +13,9 @@ Caladan is a Python library for modeling photonic crystal surface-emitting laser
 - Fourier coefficients of relative permittivity for circular, elliptical, triangular and polygonal holes on any 2D lattice
 - The guided TE mode that lases and its overlap with each layer
 - Direct, radiative and higher-order four-wave coupling on a square lattice
+- The field inside a unit cell, from the four waves and the light they scatter
 - Modes and threshold losses of infinite, square and rectangular cavities
-- Far fields through either surface with polarization, divergence and beam quality
+- Far fields through either surface with refraction, polarization, divergence and beam quality
 - Threshold gain, output power and linewidth
 - Carrier diffusion, spatial hole burning and the current where a second mode lases
 - GDSII layouts of finite cavities
@@ -65,6 +66,8 @@ Check a structure by eye with [`examples/draw_structure.py`](examples/draw_struc
 
 ![Layer stack and unit cell of the Liang 2012 device](docs/images/structure.png)
 
+The [fabrication example](examples/fabrication) measures the spread in wavelength, threshold power loss and mode margin across nominally identical devices.
+
 More scripts are in [`examples/`](examples). Each function's docstring gives its inputs, units and assumptions.
 
 ### Choose a cavity
@@ -81,6 +84,8 @@ The short run compares four designs. The full run compares 16 and checks quadrat
 The circled design has 20% fill and a 150 µm side. Dashed lines mark the limits. The indices are fixed and the model omits heating and fabrication errors. [Errors in the surface loss](benchmarks/rcwa/README.md#validity-range) can change the mode ranking, so verify the shortlist with a full-wave solver.
 
 ![Wavelength, power loss, mode margin and beam width versus cavity size for four filling fractions](docs/images/design.png)
+
+The [constrained search](examples/optimization) compares a grid with three local optimizations and checks whether the improvement survives numerical refinement and fabrication offsets.
 
 ## Conventions
 
@@ -110,8 +115,9 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [cwt3d](benchmarks/cwt3d) | Coupling matrices and cavity modes of an independent coupled-wave solver | All numbers agree within 10⁻⁶ for circles and right triangles. The page lists how the two projects differ. |
 | [Zhang 2026](benchmarks/size_scaling) | Loss against cavity size | Edge and surface losses follow the paper's L⁻³ and L⁻² laws, with the prefactors that the band curvature predicts. |
 | [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.0006 up to r/a = 0.15. Radiative Q is within 1% up to r/a = 0.1, and 8% and 21% too low at 0.15 and 0.2. |
+| [Cell field](benchmarks/cell_field) | Field of the four band-edge modes inside one cell, against Meep FDTD | The field agrees within 1.5% for the dark modes and 4% for the bright ones. The four waves alone are 10% to 25% off. |
 | [Meep in 2D](benchmarks/meep_2d) | Edge loss of finite crystals without surface loss | The edge loss of mode A is within 4% and its envelope matches. That of C and D is up to 19% too low at the stronger contrast. |
-| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is between 2% too high and 1.5 times too low. |
+| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is between 4% too high and 1.5 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
 | [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 

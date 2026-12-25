@@ -161,6 +161,25 @@ class StorageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not a file of Caladan"):
             cal.load_results(self.path)
 
+    def test_damaged_files_are_rejected(self):
+        self.save({"values": np.arange(50.0)})
+        content = self.path.read_bytes()
+        rejected = 0
+        for i in range(0, len(content), 5):
+            damaged = bytearray(content)
+            damaged[i] ^= 0xFF
+            self.path.write_bytes(damaged)
+            # Why: ZIP files also hold bytes that do not matter, such as dates.
+            try:
+                cal.load_results(self.path)
+            except ValueError:
+                rejected += 1
+        self.assertGreater(rejected, 0.8 * len(range(0, len(content), 5)))
+        self.save({})
+        self.change(objects=None)
+        with self.assertRaisesRegex(ValueError, "damaged"):
+            cal.load_results(self.path)
+
     def test_invalid_input_leaves_no_file(self):
         for results, error in (
             ({"a b": 1}, ValueError),

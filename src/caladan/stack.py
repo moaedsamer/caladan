@@ -55,10 +55,12 @@ class _Stack:
         cls,
         structure: Structure,
         wavelength: float,
-        transverse: complex = 0.0,
+        transverse: complex | np.ndarray = 0.0,
         magnetic: bool = False,
     ) -> _Stack:
-        """transverse is the wavenumber along the layers (rad/m).
+        """transverse is the wavenumber along the layers (rad/m), or a 1-D array.
+
+        With an array, q, up and down have one column for each of its values.
 
         Waves are TE, or TM if magnetic is true. Amplitudes are those of the electric
         field along the layers in both cases.
@@ -69,6 +71,7 @@ class _Stack:
             raise ValueError("relative permittivity cannot be zero")
         if np.any(epsilon[[0, -1]].imag != 0) or np.any(epsilon[[0, -1]].real < 0):
             raise ValueError("the outer media must be lossless and transparent")
+        epsilon = epsilon.reshape(-1, *[1] * np.ndim(transverse))
         square = (math.tau / wavelength) ** 2 * epsilon - transverse**2
         q = np.sqrt(square)
         # Why: The passive root decays along its direction of travel.
@@ -133,6 +136,12 @@ class _Stack:
         z = np.asarray(z, dtype=float)
         if not 0 <= source <= self.edges[-1]:
             raise ValueError("source must lie inside the stack")
+        up, down = self.waves(z, source)
+        field = up + down
+        return field if field.ndim else complex(field)
+
+    def waves(self, z, source: float):
+        """Upgoing and downgoing parts of green at an array of heights z."""
         s = min(int(np.searchsorted(self.edges, source, "right")), len(self.edges) - 1)
         above, below = source - self.edges[s - 1], self.edges[s] - source
         q = self.q[s]
@@ -150,30 +159,30 @@ class _Stack:
             above,
             strength * (1 + reflect_up),
         )
-        field = np.where(z >= source, upper, lower)
-        return field if field.ndim else complex(field)
+        return np.where(z >= source, upper, lower[::-1])
 
     def _half(self, z, source, s, below, rise):
-        """Field at z >= source for an upgoing amplitude rise at the source."""
+        """Both waves at z >= source for an upgoing amplitude rise at the source."""
         q, edge = self.q[s], self.edges[s]
         leaving = rise * np.exp(1j * q * below)
         inside = np.clip(z, source, edge)
-        field = rise * np.exp(1j * q * (inside - source))
-        field = field + leaving * self.up[s] * np.exp(1j * q * (edge - inside))
+        rising = rise * np.exp(1j * q * (inside - source))
+        falling = leaving * self.up[s] * np.exp(1j * q * (edge - inside))
         for j, (up, down) in enumerate(self.travel(s, leaving), start=s + 1):
             start = self.edges[j - 1]
             stop = self.edges[j] if j < len(self.edges) else math.inf
             x = np.clip(z, start, stop) - start
-            here = up * np.exp(1j * self.q[j] * x)
+            rising = np.where(z > start, up * np.exp(1j * self.q[j] * x), rising)
+            back = 0
             if j < len(self.edges):
-                here = here + down * np.exp(1j * self.q[j] * (self.widths[j] - x))
-            field = np.where(z > start, here, field)
-        return field
+                back = down * np.exp(1j * self.q[j] * (self.widths[j] - x))
+            falling = np.where(z > start, back, falling)
+        return np.array([rising, falling])
 
 
 def _reflections(q, widths, admittance):
     """Return the reflection seen from the end of each medium, looking onward."""
-    seen = np.zeros(len(q), complex)
+    seen = np.zeros(np.shape(q), complex)
     for j in range(len(q) - 2, -1, -1):
         y, z = admittance[j], admittance[j + 1]
         interface = (y - z) / (y + z)
