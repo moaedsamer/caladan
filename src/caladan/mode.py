@@ -270,6 +270,32 @@ def _solve_bragg(structure, mode, stacklevel):
     )
 
 
+def _require_wavenumber(reference: BraggReference, wavenumber: float | None) -> None:
+    """Raise ValueError unless a coupling at this wavenumber fits the reference."""
+    if wavenumber is None or not math.isclose(reference.omega / c, wavenumber):
+        raise ValueError(
+            "reference and coupling must belong to the same guided mode; solve both "
+            "for the same structure"
+        )
+
+
+def _require_structure(reference: BraggReference, structure: Structure) -> None:
+    """Raise ValueError unless the reference was solved for this guide."""
+    # Why: Absorption and the shape of the holes do not enter the averaged guide.
+    try:
+        own = solve_bragg(structure, mode=reference.order)
+        same = math.isclose(own.omega, reference.omega, rel_tol=1e-6) and np.allclose(
+            own.overlaps, reference.overlaps, rtol=0, atol=1e-6
+        )
+    except ValueError:
+        same = False
+    if not same:
+        raise ValueError(
+            "reference does not belong to this structure; pass the structure that it "
+            "was solved for"
+        )
+
+
 def _laser_mode(candidates, guided, stacklevel):
     """Choose a mode from its (active, patterned) overlaps and warn about others."""
     if len(guided) == 1:

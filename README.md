@@ -114,7 +114,7 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [Zhang 2026](benchmarks/size_scaling) | Loss against cavity size | Edge and surface losses follow the paper's L⁻³ and L⁻² laws, with the prefactors that the band curvature predicts. |
 | [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.0006 up to r/a = 0.15. Radiative Q is within 1% up to r/a = 0.1, and 8% and 21% too low at 0.15 and 0.2. |
 | [Meep in 2D](benchmarks/meep_2d) | Edge loss of finite crystals without surface loss | The edge loss of mode A is within 4% and its envelope matches. That of C and D is up to 19% too low at the stronger contrast. |
-| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is between 2% too high and 1.5 times too low. |
+| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is between 4% too high and 1.5 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
 | [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 

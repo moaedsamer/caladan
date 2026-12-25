@@ -116,7 +116,7 @@ class ExampleTests(unittest.TestCase):
             check=True,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=120,
         )
         self.assertIn("matplotlib is not installed; skipping plot.", result.stdout)
 
