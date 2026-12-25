@@ -33,14 +33,14 @@ def device(separation):
 
 
 def main():
-    print("  d/a  feedback (/cm)  edge loss (/cm)  threshold (/cm)  margin (/cm)")
+    print("  d/a  feedback (/cm)  edge loss (/cm)  power loss (/cm)  margin (/cm)")
     for separation in (0.20, 0.22, 0.24, 0.25, 0.26, 0.28, 0.30):
         coupling = cal.solve_coupling(device(separation))
         lasing = cal.solve_lasing(coupling, LENGTH)
         mode = lasing.modes[0]
         print(
             f"{separation:5.2f}{coupling.direct[0, 1].real / 100:16.0f}"
-            f"{mode.edge_loss / 100:17.1f}{mode.power_loss / 100:17.1f}"
+            f"{mode.edge_loss / 100:17.1f}{mode.power_loss / 100:18.1f}"
             f"{lasing.margin / 100:14.2f}"
         )
 

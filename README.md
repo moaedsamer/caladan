@@ -15,7 +15,7 @@ Caladan is a Python library for modeling photonic crystal surface-emitting laser
 - Direct, radiative and higher-order four-wave coupling on a square lattice
 - The field inside a unit cell, from the four waves and the light they scatter
 - Modes and threshold losses of infinite, square and rectangular cavities
-- Far fields through either surface with polarization, divergence and beam quality
+- Far fields through either surface with refraction, polarization, divergence and beam quality
 - Threshold gain, output power and linewidth
 - Carrier diffusion, spatial hole burning and the current where a second mode lases
 - GDSII layouts of finite cavities
@@ -116,7 +116,7 @@ Each [benchmark](benchmarks) keeps its script, recorded data and write-up togeth
 | [Fan 2002](benchmarks/fan_2002) | High-contrast slab, against Meep FDTD | Frequencies are within 0.0006 up to r/a = 0.15. Radiative Q is within 1% up to r/a = 0.1, and 8% and 21% too low at 0.15 and 0.2. |
 | [Cell field](benchmarks/cell_field) | Field of the four band-edge modes inside one cell, against Meep FDTD | The field agrees within 1.5% for the dark modes and 4% for the bright ones. The four waves alone are 10% to 25% off. |
 | [Meep in 2D](benchmarks/meep_2d) | Edge loss of finite crystals without surface loss | The edge loss of mode A is within 4% and its envelope matches. That of C and D is up to 19% too low at the stronger contrast. |
-| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is between 2% too high and 1.5 times too low. |
+| [RCWA](benchmarks/rcwa) | PCSEL loss against the distance to its surface | Reflections change Q by about three times in both. Caladan's Q is between 4% too high and 1.5 times too low. |
 | [Liu 2012](benchmarks/liu_2012) | Transmission of the same slab in S4 | S4's closed form matches the paper's peaks. The paper's own settings miss the first. |
 | [Cerjan 2019](benchmarks/cerjan_2019) | Radiative Q of a slab between columns, in Meep only | The high-Q ridge and channel boundary match. The isolated state at (0, 0.2) does not appear. |
 

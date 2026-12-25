@@ -23,6 +23,7 @@ from benchmarks.cell_field.simulate import (
     THICKNESS,
     difference,
 )
+from benchmarks.quality import radiative_q
 from benchmarks.records import table
 
 HERE = Path(__file__).parent
@@ -42,12 +43,13 @@ def periodic_modes():
     """Return {label: (mode, frequency ωa/2πc, 1/Q)}."""
     structure = slab()
     reference = cal.solve_bragg(structure)
-    modes = cal.solve_periodic(cal.solve_coupling(structure), reference)
+    terms = cal.solve_coupling(structure)
+    modes = cal.solve_periodic(terms, reference)
     return {
         mode.label: (
             mode,
             mode.omega * PERIOD / (math.tau * c),
-            mode.power_loss * c / (mode.omega * reference.group_index),
+            1 / radiative_q(mode, reference, terms),
         )
         for mode in modes
     }

@@ -92,7 +92,7 @@ def _check_reflections(stack, film, stacklevel):
         )
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class _Profile:
     """Guided mode in one film, on the nodes of a double integral over z' < z."""
 

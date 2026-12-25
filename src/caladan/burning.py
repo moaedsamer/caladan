@@ -12,7 +12,7 @@ from .coupling import Coupling
 from .finite import FiniteMode, _lengths, _rebin, _sections, solve_finite
 from .geometry import Structure
 from .lasing import _confinement, solve_lasing
-from .mode import BraggReference
+from .mode import BraggReference, _require_structure, _require_wavenumber
 from .output import _reject_gain
 
 TOLERANCE = 1e-5
@@ -80,10 +80,8 @@ class _Cavity:
         sections,
     ):
         _reject_gain(structure)
-        if coupling.wavenumber is None or not np.isclose(
-            reference.omega / c, coupling.wavenumber, rtol=1e-9
-        ):
-            raise ValueError("reference and coupling must belong to the same mode")
+        _require_wavenumber(reference, coupling.wavenumber)
+        _require_structure(reference, structure)
         nx, ny = _sections(sections, 20)
         current = np.asarray(current_density, dtype=float)
         if current.ndim != 2 or not current.size:
