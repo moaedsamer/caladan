@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.constants import c
 from scipy.linalg import eig, solve
 from scipy.ndimage import map_coordinates
 
@@ -24,7 +22,7 @@ from .finite import (
     solve_finite,
 )
 from .geometry import Structure, _group_equal, _integer
-from .mode import BraggReference
+from .mode import BraggReference, _require_structure, _require_wavenumber
 
 # Why: The full spectrum on this grid takes under a second and resolves four periods.
 COARSE = 14
@@ -76,9 +74,8 @@ def solve_threshold_gain(
     the result is what must be added to it. Raise ValueError if the mode already
     has net gain.
     """
-    wavenumber = mode.coupling.wavenumber
-    if wavenumber is None or not math.isclose(reference.omega / c, wavenumber):
-        raise ValueError("reference and mode must belong to the same guided mode")
+    _require_wavenumber(reference, mode.coupling.wavenumber)
+    _require_structure(reference, structure)
     if mode.power_loss <= 0:
         raise ValueError("the mode already has net gain")
     confinement = _confinement(structure, reference)
