@@ -1,4 +1,7 @@
-"""Run every static check that CI requires and report all failures at once."""
+"""Run every static check that CI requires and report all failures at once.
+
+Pass --fix to format the code and apply Ruff's safe fixes first.
+"""
 
 import subprocess
 import sys
@@ -13,6 +16,9 @@ CHECKS = (
 
 
 def main():
+    if "--fix" in sys.argv[1:]:
+        for command in ("check --fix-only --quiet .", "format --quiet ."):
+            subprocess.run([sys.executable, "-m", "ruff", *command.split()], cwd=ROOT)
     failed = []
     for command, remedy in CHECKS:
         if subprocess.run(

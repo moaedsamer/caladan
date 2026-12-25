@@ -30,6 +30,16 @@ def inside(sides, points):
     return np.all(abs(points) <= np.array(sides) / 2 + 1e-15)
 
 
+def rectangle(low, high):
+    return cal.Polygon(
+        [
+            (x * 1e-9, y * 1e-9)
+            for x, y in ((low, -40), (high, -40), (high, 40), (low, 40))
+        ],
+        AIR,
+    )
+
+
 class InputTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -47,6 +57,28 @@ class InputTests(unittest.TestCase):
         # Why: One array holds the whole square, however many cells it has.
         cal.write_gds(self.path, device, 1000 * A)
         self.assertLess(self.path.stat().st_size, 2000)
+
+    def test_rounding_must_not_close_a_gap(self):
+        lattice = cal.Lattice.square(300e-9)
+        pair = structure(rectangle(-149.6, 149.6), lattice)
+        with self.assertRaisesRegex(ValueError, "smaller unit"):
+            cal.write_gds(self.path, pair, (600e-9, 300e-9))
+        self.assertFalse(self.path.exists())
+        self.assertEqual(cal.write_gds(self.path, pair, 300e-9), 1)
+        holes = structure([rectangle(-60, -0.4), rectangle(0.4, 60)], lattice)
+        for boundary in ("cells", "holes"):
+            with self.assertRaisesRegex(ValueError, "smaller unit"):
+                cal.write_gds(self.path, holes, 300e-9, boundary=boundary)
+        touching = structure([rectangle(-60, 0), rectangle(0, 60)], lattice)
+        self.assertEqual(cal.write_gds(self.path, touching, 300e-9), 2)
+
+    def test_fractional_pitch_uses_actual_placements(self):
+        device = structure(rectangle(-149.6, 149.6), cal.Lattice.square(300.4e-9))
+        with self.assertRaisesRegex(ValueError, "smaller unit"):
+            cal.write_gds(self.path, device, (600.8e-9, 300e-9))
+        self.assertEqual(
+            cal.write_gds(self.path, device, (600.8e-9, 300e-9), origin=(-0.4e-9, 0)), 2
+        )
 
     def test_invalid_input(self):
         device = structure(cal.Circle(80e-9, AIR))
@@ -96,6 +128,14 @@ class ReaderTests(unittest.TestCase):
     def points(self, device, length, **options):
         _, polygons, library = self.read(device, length, **options)
         return [p.points * library.unit for p in polygons]
+
+    def test_finer_unit_retains_gap(self):
+        device = structure(rectangle(-149.6, 149.6), cal.Lattice.square(300e-9))
+        left, right = sorted(
+            self.points(device, (600e-9, 300e-9), unit=1e-10),
+            key=lambda p: p[:, 0].min(),
+        )
+        self.assertAlmostEqual((right[:, 0].min() - left[:, 0].max()) * 1e9, 0.8)
 
     def test_units_and_tags(self):
         device = structure(cal.Circle(80e-9, AIR))

@@ -9,10 +9,16 @@ import tokenize
 from functools import partial
 from pathlib import Path
 
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
+
 ROOT = Path(__file__).resolve().parents[1]
 COMMENT = re.compile(r"# (?:Why|Reference): \S.*|# noqa: [A-Z0-9, ]+")
 LOSS = re.compile(
-    r"(?:\b(\w+) )?\b(loss|threshold)\b[ :]*(?:[\d.]+ *)?\(?(?:/ ?|1/)c?m\b"
+    r"(?:\b(\w+) )?\b(loss|threshold)\b[ :]*(?:[\d.]+ *)?\(?"
+    r"(?:(?:/ ?|1/)c?m\b|c?m(?:⁻¹|\^[-−]1|\^\{[-−]1\})(?!\w))"
 )
 KINDS = ("Changed", "Added", "Fixed", "Deprecated", "Removed", "Security")
 
@@ -86,7 +92,11 @@ def random_starts(node):
     name = name_of(node.func)
     if name in {"eigs", "eigsh", "svds"} and "v0" not in keywords(node):
         yield f"{name} starts from a random vector; pass v0 from a seeded generator"
-    if name == "default_rng" and not node.args and not node.keywords:
+    if name == "default_rng" and (
+        not (node.args or node.keywords)
+        or (node.args and ast.unparse(node.args[0]) == "None")
+        or keywords(node).get("seed") == "None"
+    ):
         yield "default_rng needs a fixed seed, or results differ between runs"
 
 
@@ -123,50 +133,88 @@ def undeclared(node, declared):
 
 
 def dependencies(path):
-    listed = re.search(
-        r"^dependencies = \[(.*?)\]", path.read_text(encoding="utf-8"), re.M | re.S
-    )
-    return set(re.findall(r'"([\w-]+)', listed[1]))
+    with path.open("rb") as source:
+        project = tomllib.load(source).get("project", {})
+    return {
+        re.match(r"\s*([\w.-]+)", requirement)[1]
+        for requirement in project.get("dependencies", [])
+    }
 
 
 def python_errors(path, declared=None):
     """Yield violations. declared holds the dependencies of a library file."""
-    yield from comments(path)
+    try:
+        yield from comments(path)
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+    except tokenize.TokenError as error:
+        message, (line, column) = error.args
+        yield f"{path}:{line}:{column + 1}: fix Python syntax: {message}"
+        return
+    except SyntaxError as error:
+        where = f"{path}:{error.lineno or 1}:{error.offset or 1}"
+        yield f"{where}: fix Python syntax: {error.msg}"
+        return
     rules = [array_equality, random_starts]
     if path.parent != ROOT / "tests":
         rules.append(loss_labels)
     if declared is not None:
         rules += [integer_types, partial(undeclared, declared=declared)]
-    for node in ast.walk(ast.parse(path.read_bytes())):
+    for node in ast.walk(tree):
         for rule in rules:
             for message in rule(node):
                 yield f"{path}:{node.lineno}:{node.col_offset + 1}: {message}"
 
 
+def unfenced(text):
+    """Blank out fenced examples while preserving source line numbers."""
+    return re.sub(
+        r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?(?:^ {0,3}\1[`~]*[ \t]*$|\Z)",
+        lambda match: "\n" * match[0].count("\n"),
+        text,
+        flags=re.M | re.S,
+    )
+
+
 def prose(text):
     """Blank out code, keeping the line numbers."""
-    fenced = re.sub(
-        r"^```.*?^```", lambda m: "\n" * m[0].count("\n"), text, flags=re.M | re.S
-    )
+    fenced = unfenced(text)
     return re.sub(r"`[^`\n]*`", lambda m: re.sub(r"[\[\]()]", " ", m[0]), fenced)
 
 
 def anchors(path):
     """Return the anchors that GitHub gives to the headings of a file."""
-    text = re.sub(
-        r"^```.*?^```", "", path.read_text(encoding="utf-8"), flags=re.M | re.S
-    )
-    return {
-        re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
-        for heading in re.findall(r"^#+ +(.+?) *$", text, re.M)
-    }
+    text = unfenced(path.read_text(encoding="utf-8"))
+    next_suffix = {}
+    for heading in re.findall(r"^#+ +(.+?) *$", text, re.M):
+        base = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
+        slug = base
+        while slug in next_suffix:
+            slug = f"{base}-{next_suffix[base]}"
+            next_suffix[base] += 1
+        next_suffix[slug] = 1
+    return set(next_suffix)
+
+
+def reference_key(label):
+    return " ".join(label.split()).casefold()
 
 
 def broken_links(path):
-    for number, line in enumerate(
-        prose(path.read_text(encoding="utf-8")).splitlines(), 1
+    content = prose(path.read_text(encoding="utf-8"))
+    definitions = {}
+    for match in re.finditer(
+        r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:\n[ \t]*)?(?:<([^>\n]+)>|(\S+))",
+        content,
+        re.M,
     ):
-        for link in re.findall(r"\]\(([^)\s]+)\)", line):
+        definitions.setdefault(reference_key(match[1]), match[2] or match[3])
+    for number, line in enumerate(content.splitlines(), 1):
+        links = re.findall(r"\]\(([^)\s]+)\)", line)
+        for text, label in re.findall(r"\[([^\]]*)\]\[([^\]]*)\]", line):
+            target = definitions.get(reference_key(label or text))
+            if target:
+                links.append(target)
+        for link in links:
             if re.match(r"[a-z]+:", link):
                 continue
             file, _, anchor = link.partition("#")

@@ -604,6 +604,47 @@ class Structure:
             raise ValueError("upper cladding is unspecified")
         return self.upper.epsilon
 
+    def diffraction_orders(
+        self, wavelength: float, wavevector: Vector = (0, 0)
+    ) -> dict[str, dict[tuple[int, int], str]]:
+        """List propagating and grazing orders in each lossless exterior.
+
+        Supply vacuum wavelength in metres and in-plane wavevector in rad/m.
+        The "lower" and "upper" dictionaries map (m,n) to "propagating" or
+        "grazing". A relative difference of at most 1e-12 between the in-plane
+        wavenumber and the medium wavenumber counts as grazing to allow for
+        roundoff in the reciprocal lattice. Evanescent orders are omitted.
+        This kinematic check gives no diffraction efficiencies and does not
+        extend the zeroth-order radiation model used by the four-wave solver.
+        """
+        _positive(wavelength, "wavelength")
+        x, y = _vector(wavevector)
+        (u, v), (w, z) = self.lattice.b1, self.lattice.b2
+
+        def orders(medium):
+            if medium is None or medium.n.imag or medium.n.real <= 0:
+                raise ValueError("both exterior indices must be real and positive")
+            radius = math.tau * medium.n.real / wavelength
+
+            def indices(a):
+                # Why: Project |k + G| <= radius onto each direct lattice vector.
+                # Why: The corresponding projection of G is 2π times its index.
+                center = -(x * a[0] + y * a[1]) / math.tau
+                span = radius * math.hypot(*a) / math.tau
+                return range(math.floor(center - span), math.ceil(center + span) + 1)
+
+            result = {}
+            for m in indices(self.lattice.a1):
+                for n in indices(self.lattice.a2):
+                    length = math.hypot(x + m * u + n * w, y + m * v + n * z)
+                    if math.isclose(length, radius, rel_tol=1e-12):
+                        result[m, n] = "grazing"
+                    elif length < radius:
+                        result[m, n] = "propagating"
+            return result
+
+        return {"lower": orders(self.lower), "upper": orders(self.upper)}
+
     def epsilon_fourier(self, layer: int, m: int, n: int) -> complex:
         """Average ε(r) exp(-i G·r) over one cell, with G = m b1 + n b2."""
         layer, m, n = index(layer), index(m), index(n)

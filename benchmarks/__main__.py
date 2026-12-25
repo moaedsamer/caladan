@@ -8,6 +8,7 @@ import argparse
 import csv
 import io
 import math
+import subprocess
 import sys
 import time
 import warnings
@@ -17,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from benchmarks.cell_field import run as cell_field
+from benchmarks.checkpoints import Checkpoints, fingerprint
 from benchmarks.cwt3d import run as cwt3d
 from benchmarks.fan_2002 import run as fan
 from benchmarks.gehrsitz_2000 import run as gehrsitz
@@ -449,7 +451,14 @@ def show(changes: list[Change]) -> None:
 def main(arguments=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmarks", description=__doc__)
     parser.add_argument("names", nargs="*", help="benchmarks or files to run")
-    names = parser.parse_args(arguments).names
+    parser.add_argument(
+        "--checkpoint-dir",
+        type=Path,
+        help="save and reuse completed records in DIR",
+        metavar="DIR",
+    )
+    args = parser.parse_args(arguments)
+    names = args.names
     chosen = [
         r
         for r in records()
@@ -459,18 +468,32 @@ def main(arguments=None) -> int:
     if unknown := set(names) - known:
         parser.error(f"unknown benchmark {', '.join(sorted(unknown))}")
 
+    checkpoints = None
+    if args.checkpoint_dir is not None:
+        try:
+            checkpoints = Checkpoints(args.checkpoint_dir, fingerprint(HERE.parent))
+        except (OSError, subprocess.CalledProcessError) as error:
+            parser.error(f"cannot initialize checkpoints: {error}")
+
     changes, errors = [], []
     for record in chosen:
         start = time.perf_counter()
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            rows = record.compute()
+        rows = checkpoints.load(record.path) if checkpoints is not None else None
+        resumed = rows is not None
+        if rows is None:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                rows = record.compute()
         try:
             changes += compare(record, rows, table(HERE / record.path))
         except ValueError as error:
             errors.append(str(error))
+        else:
+            if checkpoints is not None and not resumed:
+                checkpoints.save(record.path, rows)
         seconds = time.perf_counter() - start
-        print(f"{record.path} took {seconds:.0f} s", file=sys.stderr, flush=True)
+        timing = "resumed from checkpoint" if resumed else f"took {seconds:.0f} s"
+        print(f"{record.path} {timing}", file=sys.stderr, flush=True)
     show(changes)
     for name, solver in EXTERNAL.items():
         if not names or any(n.split("/")[0] == name for n in names):

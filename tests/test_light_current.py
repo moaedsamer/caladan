@@ -96,6 +96,14 @@ class LightCurrentTests(unittest.TestCase):
             expected = photon * loss / (mode.power_loss + free)
             self.assertAlmostEqual(float(power / expected), 1, delta=1e-8)
 
+    def test_medium_without_free_carrier_absorption(self):
+        medium = replace(WENZEL_2025, absorption_cross_section=0)
+        density = self.solve(1.0, medium).density
+        passive = cal.solve_threshold_gain(self.guide, self.reference, self.mode)
+        # Reference: At threshold the modal gain equals the passive loss.
+        gain = passive.confinement * medium.gain(density)
+        self.assertAlmostEqual(gain / passive.modal, 1, delta=1e-9)
+
     def test_result_does_not_share_the_input(self):
         currents = np.array([0.0, 1.0])
         result = self.solve(currents)

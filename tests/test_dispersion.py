@@ -55,15 +55,15 @@ class DispersionTests(unittest.TestCase):
 
     def test_fixed_indices_and_bounds(self):
         fixed = cal.solve_bragg(slab(0))
-        low = math.tau * c / fixed.omega
-        high = low * 1.1
+        target = math.tau * c / fixed.omega
+        for low, high in ((0.9 * target, target), (target, 1.1 * target)):
 
-        def device(wavelength):
-            self.assertTrue(low <= wavelength <= high)
-            return slab(0)
+            def device(wavelength, low=low, high=high):
+                self.assertTrue(low <= wavelength <= high)
+                return slab(0)
 
-        _, ref = cal.solve_dispersive_bragg(device, (low, high))
-        self.assertEqual(ref, fixed)
+            _, ref = cal.solve_dispersive_bragg(device, (low, high))
+            self.assertEqual(ref, fixed)
         for bounds in [(high, low), (0, high), (low, math.inf), (high, high * 2)]:
             with self.subTest(bounds=bounds), self.assertRaises(ValueError):
                 cal.solve_dispersive_bragg(lambda w: slab(0), bounds)

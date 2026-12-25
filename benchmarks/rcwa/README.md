@@ -29,6 +29,8 @@ python -m benchmarks.rcwa.surface > benchmarks/rcwa/surface.csv
 
 ## Validity range
 
+See the [controlled scattering comparison](scattering.md) for the contributions of the mode and radiation operator to weak loss.
+
 All four Γ-point modes of the Liang 2011 stack at a filling fraction of 0.16, as the index of the holes rises from air toward that of the host, 3.57. The holes are circles (CC) and equilateral triangles (ET).
 
 ```sh
@@ -52,6 +54,8 @@ python -m benchmarks.rcwa.polarization > benchmarks/rcwa/polarization.csv
 - **Guided TM modes are left out.** They are not the cause of the excess loss of bright modes, which the [next section](#excess-loss-of-bright-modes) explains. They were not tested at an index of 3.3. [polarization.csv](polarization.csv) lists them between the TE band edges, some within 0.0003 of a mode that disagrees.
 - Plain cutoffs of 5, 10 and 20 are in [band_edges.csv](band_edges.csv). From 10 to 20 they change the bright Q by at most 1.3%, that of ET mode A by up to 13% and that of ET mode B by up to 21%, both for air holes.
 - From 197 to 397 orders, RCWA changes the Q for air holes by at most 1% for bright modes, 12% for ET mode A and 35% for ET mode B, and frequencies by up to 0.00012. The sharp corners of ET converge slowest.
+
+See the [extended weak-pole refinement](weak.md) for up to 613 requested orders, separate fit-window checks and remaining uncertainty. The table above retains the original reference settings.
 
 ## Bands near Γ
 

@@ -63,7 +63,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install . ${{ matrix.pins }}
+      - run: python -m pip install . ${{ matrix.pins }} "tomli>=2; python_version < '3.11'"
       # The old wheels can segfault in the Cerjan eigenproblem on some runners.
       - name: Use a consistent OpenBLAS kernel for the oldest wheels
         if: matrix.pins

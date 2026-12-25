@@ -136,6 +136,10 @@ class MatchingTests(unittest.TestCase):
         self.assertAlmostEqual(first.rivals[1], 0.4)
         self.assertEqual(first.ambiguous, (False, True))
         self.assertIsNone(second.modes[1])
+        mixed = replace(a, fields=math.sqrt(0.7) * a.fields + math.sqrt(0.3) * b.fields)
+        first = cal.track_finite_modes([[a, b], [mixed]])[0]
+        self.assertAlmostEqual(first.rivals[1], 0.3)
+        self.assertEqual(first.ambiguous, (False, False))
 
     def test_fields_on_different_grids(self):
         fine = synthetic([wave(1, 1), wave(1, 2), wave(3, 1)], [1, 2, 3], n=60)

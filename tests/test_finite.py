@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 import numpy as np
@@ -61,6 +62,16 @@ class FiniteTests(unittest.TestCase):
         for n, target, count in [(1, 0, 1), (2, np.nan, 1), (3, 0, 0)]:
             with self.assertRaises(ValueError):
                 cal.solve_finite(terms, 1, sections=n, target=target, count=count)
+
+    def test_largest_count(self):
+        # Why: Two sections per side hold 16 unknowns, and ARPACK finds all but two.
+        # Why: Without coupling between the waves, several modes would coincide.
+        matrix = np.random.default_rng(1).normal(size=(4, 4))
+        terms = cal.Coupling(matrix + matrix.T, np.zeros((4, 4)))
+        modes = cal.solve_finite(terms, 1, sections=2, target=0, count=14)
+        self.assertEqual(len(modes), 14)
+        with self.assertRaisesRegex(ValueError, "count"):
+            cal.solve_finite(terms, 1, sections=2, target=0, count=15)
 
     def test_power_loss_is_twice_the_amplitude_loss(self):
         length = 2.0
@@ -174,6 +185,15 @@ class LossSplitTests(unittest.TestCase):
                     self.assertAlmostEqual(
                         mode.surface_fraction, mode.surface_loss / total
                     )
+
+    def test_unknown_sides_share_the_surface_loss(self):
+        guide = structure("ET")
+        terms = cal.solve_coupling(guide, cutoff=10, reflections=False)
+        (split,) = cal.solve_finite(terms, 70e-6, sections=8, target=0)
+        whole = replace(split, coupling=replace(terms, upward=None, downward=None))
+        self.assertGreater(split.surface_loss, 0)
+        for loss in (whole.upward_loss, whole.downward_loss):
+            self.assertAlmostEqual(loss / split.surface_loss, 0.5, delta=1e-9)
 
     def test_cavity_without_radiation_loses_only_through_edges(self):
         matrix = 1e4 * np.array(

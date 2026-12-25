@@ -10,24 +10,41 @@
 
 ### Added
 
+- Run `python tools/check_release.py v0.1.0` with a candidate tag to check release metadata locally before tagging.
+- Resume interrupted benchmark comparisons from completed records with `--checkpoint-dir`.
+- Use `python tools/test.py --timeout 120` to limit each test file to 120 seconds. The default remains unlimited.
 - Include refraction and angle-dependent reflection with `solve_far_field(mode, structure=structure)`, and choose the observation medium with `medium`. Light from an AlGaAs cladding loses 29% of its power at an air surface. ([#195](https://github.com/oakb1ack/caladan/issues/195))
+- Use [tabulated optical constants](examples/tabulated_index.py) in a dispersive Bragg calculation with explicit wavelength units. ([#334](https://github.com/oakb1ack/caladan/issues/334))
 - Compute Ex, Ey and Hz inside one cell with `solve_cell_field`, split into the four guided waves, the radiation and the higher orders. [`examples/cell_field.py`](examples/cell_field.py) plots the four band-edge modes. ([#102](https://github.com/oakb1ack/caladan/issues/102))
 - Estimate device-to-device variation in threshold power loss, wavelength and mode margin with [`examples/fabrication/tolerances.py`](examples/fabrication/tolerances.py). ([#97](https://github.com/oakb1ack/caladan/issues/97))
 - Follow the modes of finite cavities through a design sweep with `track_finite_modes`. It reports the loss rank, missing modes and ambiguous matches. `examples/track_modes.py` shows two modes that exchange their loss order. ([#202](https://github.com/oakb1ack/caladan/issues/202))
 - Compute the far field through the lower surface with `solve_far_field(mode, surface="lower")`. The upper surface stays the default. `Coupling.lower_waves` holds the emitted amplitudes. ([#203](https://github.com/oakb1ack/caladan/issues/203))
 - Read polarization maps and collect light over a cone with `FarField.stokes`. ([#198](https://github.com/oakb1ack/caladan/issues/198))
 - Export the holes of a finite cavity to a GDSII file with `write_gds`. `Circle.outline` and `Ellipse.outline` take the number of points. ([#200](https://github.com/oakb1ack/caladan/issues/200))
+- Identify propagating and grazing diffraction orders in each cladding with `Structure.diffraction_orders`. ([#255](https://github.com/oakb1ack/caladan/issues/255))
 - Compute frequency and loss of the four bands near Γ with `solve_bands`, or at one wavevector with `solve_periodic(..., wavevector=(kx, ky))`. ([#61](https://github.com/oakb1ack/caladan/issues/61))
 - Search triangular-hole designs under wavelength, surface loss and feature size constraints with [`examples/optimization/search.py`](examples/optimization/search.py). ([#98](https://github.com/oakb1ack/caladan/issues/98))
 - Save couplings, modes and far fields with their structure, settings and version in one NPZ file with `save_results`, and read it with `load_results`. ([#68](https://github.com/oakb1ack/caladan/issues/68))
 - Report κ1D, κ2D±, R, I, μ and θpc of recent PCSEL papers with `coupling_coefficients`. ([#90](https://github.com/oakb1ack/caladan/issues/90))
 - Differentiate frequency, wavelength and power loss with any design parameter with `solve_sensitivities`, for periodic and finite modes. ([#96](https://github.com/oakb1ack/caladan/issues/96))
+- Separate changes in mode shape from changes in radiation in the [repeated scattering study](benchmarks/rcwa/scattering.py). ([#177](https://github.com/oakb1ack/caladan/issues/177))
 - `Coupling.repeated` holds what repeated scattering adds to the coupling matrix.
+- Check how Fourier truncation and fit window affect [weak triangular-hole resonances](benchmarks/rcwa/weak.py). ([#192](https://github.com/oakb1ack/caladan/issues/192))
 - `solve_coupling` warns when large holes leave the guide so close to cutoff that repeated scattering diverges.
 
 ### Fixed
 
+- The import check reads dependency names from TOML even when requirements use extras, markers or single quotes.
+- The reproducibility check now reports explicit `None` seeds passed to `default_rng`.
+- The loss label check now recognizes inverse metres and centimetres written with superscripts or caret notation.
+- A malformed Python file now gets a located syntax diagnostic without hiding errors in other files.
+- The test runner prints completed files immediately and keeps the original order in the final rerun command.
+- The Markdown checker validates local files and headings linked through reference definitions.
+- A failed `save_results` write preserves the previous archive. Successful saves replace the destination file. ([#284](https://github.com/oakb1ack/caladan/issues/284))
+- `tools/test.py` rejects a `--jobs` count below one with a usage error. ([#295](https://github.com/oakb1ack/caladan/issues/295))
+- The Markdown link checker now accepts numbered links to repeated headings such as `#results-1`.
 - `solve_lasing` no longer fails with "no counterpart on the coarse grid" for a mode that is resolved only on the finer grid.
+- `write_gds` rejects rounding that joins separate hole outlines. Reduce the database unit to keep the gap open. ([#230](https://github.com/oakb1ack/caladan/issues/230))
 - A structure, reference and coupling of different devices now raise `ValueError` in `solve_periodic`, `solve_threshold_gain`, `solve_light_current`, `solve_linewidth`, `solve_operating_point` and `solve_mode_limit`. Before, a wrong structure could change the threshold gain by a factor of two without a warning. Pass the structure that the reference was solved for.
 
 ## 0.1.0 - 2026-12-22

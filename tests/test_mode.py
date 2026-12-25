@@ -152,6 +152,17 @@ class ModeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "square"):
             cal.solve_bragg(guide)
 
+    def test_bragg_accepts_a_turned_square_lattice(self):
+        layers = [cal.Layer(self.core, 200e-9)]
+        c, s = 295e-9 * math.cos(0.4), 295e-9 * math.sin(0.4)
+        plain, turned = (
+            cal.solve_bragg(
+                cal.Structure(lattice, layers, lower=self.air, upper=self.air)
+            )
+            for lattice in (self.lattice, cal.Lattice((c, s), (-s, c)))
+        )
+        self.assertAlmostEqual(turned.omega / plain.omega, 1, delta=1e-12)
+
     def test_profile_accepts_arrays(self):
         a = 295e-9
         field = cal.solve_bragg(liang_2011()).mode.field

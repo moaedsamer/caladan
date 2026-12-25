@@ -15,6 +15,7 @@ import numpy as np
 from scipy.constants import c
 
 import caladan as cal
+from benchmarks.export import meep_geometry
 from benchmarks.quality import radiative_q
 from benchmarks.records import table, write
 
@@ -32,22 +33,27 @@ MEEP_CHANGE = 0.001
 UNIFORM_TOLERANCE = 0.001
 
 
-@lru_cache
-def caladan_modes(radius, cutoff):
-    """Return {branch: (omega a / 2 pi c, radiative Q)} for hole radius / a."""
+def guide(radius):
     a = 1e-6
     air = cal.Material("air", 1)
     host = cal.Material("slab", math.sqrt(12))
     # Why: A hole of the host material gives the unpatterned limit.
     hole = cal.Circle((radius or 0.1) * a, air if radius else host)
-    guide = cal.Structure(
+    return cal.Structure(
         cal.Lattice.square(a),
         [cal.Layer(host, 0.5 * a, pattern=hole)],
         lower=air,
         upper=air,
     )
-    terms = cal.solve_coupling(guide, cutoff=cutoff)
-    reference = cal.solve_bragg(guide)
+
+
+@lru_cache
+def caladan_modes(radius, cutoff):
+    """Return {branch: (omega a / 2 pi c, radiative Q)} for hole radius / a."""
+    structure = guide(radius)
+    a = structure.lattice.a1[0]
+    terms = cal.solve_coupling(structure, cutoff=cutoff)
+    reference = cal.solve_bragg(structure)
     modes = cal.solve_periodic(terms, reference)
 
     def result(mode):
@@ -71,13 +77,8 @@ def meep_mode(job):
 
     radius, resolution, branch = job
     mp.verbosity(0)
-    padding, pml, thickness = 1.5, 1.5, 0.5
-    cell = mp.Vector3(1, 1, thickness + 2 * (padding + pml))
-    geometry = [
-        mp.Block(mp.Vector3(mp.inf, mp.inf, thickness), material=mp.Medium(epsilon=12))
-    ]
-    if radius:
-        geometry.append(mp.Cylinder(radius, height=thickness, material=mp.air))
+    padding, pml = 1.5, 1.5
+    cell, geometry = meep_geometry(guide(radius), padding + pml)
 
     # Why: Mirror parities isolate one mode. The diagonal sign splits the singlets.
     def source(component, x, y, amplitude=1):

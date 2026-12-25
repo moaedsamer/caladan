@@ -95,6 +95,7 @@ The [constrained search](examples/optimization) compares a grid with three local
 - Finite-cavity eigenvalues are (δ − iα)L, where α is an amplitude loss. Gain is normally quoted for power, so compare it with `mode.power_loss`, which is 2α.
 - `solve_finite` also finds modes that vary too fast for the model, and they can have the lowest loss. `mode.resolved` tells them apart, and `solve_lasing` leaves them out.
 - `epsilon_fourier(layer, m, n)` averages ε(r) exp(−iG·r) over a cell. Liang's papers use the opposite sign. `liang_indices` converts between them.
+- `structure.diffraction_orders(wavelength, (kx, ky))` lists open and grazing orders in each exterior. Wavevectors are in rad/m. If a nonzero order propagates, check the loss budget with a full-wave solver. The four-wave radiation calculation includes only the zeroth outgoing order.
 - `solve_bands(coupling, reference, path)` gives frequency and loss of the four bands along a path of wavevectors near Γ. It agrees with [RCWA](benchmarks/rcwa/README.md#bands-near-γ) up to about 0.01 · 2π/a.
 - `coupling_coefficients` gives κ1D, κ2D±, R, I and μ in the convention of [Inoue et al.](https://doi.org/10.1038/s41467-022-30910-7), where fields vary as exp(+iωt). It needs holes that are symmetric about y = x.
 - For dispersive materials, define a function `device(wavelength)` that builds the same geometry with indices at that vacuum wavelength. Use `stack, ref = cal.solve_dispersive_bragg(device, (950e-9, 1050e-9))` with bounds inside your data. Pass `cal.solve_coupling(stack, mode=ref.order)` and `ref` to `solve_periodic` so the frequency shift includes material dispersion.
@@ -103,6 +104,8 @@ The [constrained search](examples/optimization) compares a grid with three local
 - Results can be pickled. Those that hold arrays compare by identity. Compare their arrays with NumPy.
 
 ## Wavelength-dependent indices
+
+For measured data, [examples/tabulated_index.py](examples/tabulated_index.py) uses a synthetic table of vacuum wavelength, refractive index and extinction. Supply the input unit and query in metres. Use the intersection of all tables’ ranges for the Bragg search. The TE profile uses the real part of the averaged permittivity. The Bragg reference reports absorption to first order. The example checks absorption separately with `solve_stack`, which retains the complex index.
 
 [`examples/algaas.py`](examples/algaas.py) finds the Bragg wavelength of a patterned GaAs film between AlGaAs claddings and computes its band edges. It uses `cal.algaas_index(x, wavelength)`, the real index at 23 °C from [Gehrsitz et al.](https://doi.org/10.1063/1.373462). The Al mole fraction runs from 0 (GaAs) to 1 (AlAs). Supply vacuum wavelengths in metres, from 730 nm to below 3 µm, with photon energy at least 30 meV below the direct gap. The model omits absorption and strain. See the [sample comparisons](benchmarks/gehrsitz_2000).
 

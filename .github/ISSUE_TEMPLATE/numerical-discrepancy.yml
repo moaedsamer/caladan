@@ -1,0 +1,53 @@
+name: Numerical discrepancy
+description: Report a calculation that disagrees with a reference or an independent estimate.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share the smallest case that reproduces the difference. Write "unknown" for unavailable information. For feature requests, open a blank issue.
+  - type: input
+    id: versions
+    attributes:
+      label: Environment
+      description: Include Caladan version or commit, Python, NumPy, SciPy and operating system.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Minimal runnable Python example
+      description: Include imports, input values and solver settings. Remove private data.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: units
+    attributes:
+      label: Units and conventions
+      description: Specify length units, sign conventions and whether loss refers to power or amplitude.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed result
+      description: Paste the numerical result and any warnings.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: Include the expected value, units and tolerance if known.
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Independent reference
+      description: Give the paper and equation, an analytic limit or a separate solver calculation.
+  - type: textarea
+    id: refinement
+    attributes:
+      label: Refinement attempts
+      description: How did the result change with grid size, sections, quadrature order or cutoff? Mention how you tracked the mode.
